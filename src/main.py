@@ -74,7 +74,7 @@ workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v0.1.0'
+programVersion = 'v0.1.1'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -1897,19 +1897,29 @@ class WatchfaceEditor(QMainWindow):
             self.showDialog("error", _("Failed to compile project: ") + _("Wine was not found."))
             return
 
-        result = self.showDialog("question", _("Save project before building?"), buttons=QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, defaultButton=QMessageBox.StandardButton.Yes)
-
         currentProject = self.getCurrentProject()
 
-        if result == QMessageBox.StandardButton.Yes:
-            self.saveProjects("current")
-        elif result == QMessageBox.StandardButton.Cancel:
-            return
-
-        if currentProject["project"].getTitle() == "" or currentProject["project"].getThumbnail() == "":
-            self.showDialog("info", _("Please set the watchface's name and thumbnail before building!"))
+        if currentProject["project"].getTitle() == "":
+            self.showDialog("info", _("Please set the watchface's name before building!"))
             self.showManageProjectDialog()
             return
+
+        # HyperOS-wcreator : miniature générée automatiquement à la bonne taille,
+        # puis enregistrement obligatoire (le compilateur lit le fichier sur disque).
+        if isinstance(currentProject["project"], FprjProject):
+            project = currentProject["project"]
+            previousTheme = project.currentTheme
+            project.setTheme("default")
+            thumbnail = currentProject["canvas"].renderBuildThumbnail(project.getImageFolder())
+            if thumbnail is None:
+                project.setTheme(previousTheme)
+                self.showDialog("error", _("Failed to build watchface! ") + _("Unknown preview size for this watch model."))
+                return
+            project.setThumbnail(thumbnail)
+            project.setTheme(previousTheme)
+            self.markCurrentProjectChanged(True)
+
+        self.saveProjects("current")
 
         self.compiling = True
 

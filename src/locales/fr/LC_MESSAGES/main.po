@@ -98,3 +98,9 @@ msgstr "Compilation du cadran…"
 
 msgid "Watchface built successfully at "
 msgstr "Cadran compilé avec succès dans "
+
+msgid "Please set the watchface's name before building!"
+msgstr "Indiquez le nom du cadran avant de compiler !"
+
+msgid "Unknown preview size for this watch model."
+msgstr "Taille de miniature inconnue pour ce modèle de montre."

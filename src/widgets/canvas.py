@@ -441,6 +441,39 @@ class Canvas(QGraphicsView):
     def onObjectDeleted(self, name, widget):
         self.objectDeleted.emit(name)
 
+    def renderBuildThumbnail(self, imageFolder, fileName="hwc_preview.png"):
+        """
+        HyperOS-wcreator : génère la miniature exigée par le compilateur EasyFace.
+
+        Le compilateur refuse la compilation si l'image désignée par
+        Screen@Bitmap n'existe pas dans le dossier images, ou si sa taille ne
+        figure pas dans sa table (S5 : 480x480 uniquement). On rend donc le
+        cadran tel qu'affiché, à la taille exacte du modèle.
+
+        :return: nom du fichier créé (relatif au dossier images), ou None si
+                 la taille du modèle est inconnue.
+        """
+        size = WatchData().previewSizes.get(self.project.getDeviceType())
+        if size is None:
+            return None
+
+        area = self.scene().sceneRect()
+        self.loadObjects(self.project, self.snap, self.interpolation, True, False, True)
+
+        image = QImage(QSize(size[0], size[1]), QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.black)  # écran AMOLED : fond noir plutôt que transparent
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self.scene().render(painter, QRectF(0, 0, size[0], size[1]), area)
+        painter.end()
+
+        image.save(os.path.join(imageFolder, fileName))
+
+        # rétablit l'affichage normal de l'éditeur
+        self.loadObjects(self.project, self.snap, self.interpolation, self.clip, self.outline)
+        return fileName
+
     def createPreview(self):
         large_preview_path = os.path.join(self.projectDirectory, "preview_large.png")
         area = self.scene().sceneRect()

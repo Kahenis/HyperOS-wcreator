@@ -32,7 +32,7 @@ Pour les développeurs : `pip install -r requirements.txt`, puis `python main.py
 |---|---|
 | Code modèle (`DeviceType`) | 562 |
 | Écran | 480 × 480, rond, rayon 240, RGB565 |
-| Taille de l'aperçu | **336 × 336, provisoire**, à confirmer par un test de compilation |
+| Miniature (aperçu) | **480 × 480 uniquement** (table interne du compilateur v4.51), générée automatiquement à chaque compilation |
 
 Sources de données disponibles, avec leur `id` dans le fichier `.fprj` :
 
