@@ -16,16 +16,15 @@ Projet privé, basé sur [Mi Create](https://github.com/ooflet/Mi-Create) (oofle
 
 À venir : écran de démarrage simplifié/expert (étape 2), mode expert et contrôles avant export (étape 3), exécutable Windows (étape 4).
 
-## Lancer l'application (Windows)
+## Installation (Windows, sans Python)
 
-1. Installer [Python 3.12](https://www.python.org/downloads/) en cochant « Add python.exe to PATH ».
-2. Dans un terminal, à la racine du dépôt :
-   ```
-   pip install -r requirements.txt
-   cd src
-   python main.py
-   ```
-   L'application doit être lancée **depuis le dossier `src`**, car elle utilise des chemins relatifs.
+1. Ouvrir la page [Releases](https://github.com/Kahenis/HyperOS-wcreator/releases) et télécharger `HyperOS-wcreator-windows.zip` (dernière version).
+2. Décompresser le zip où vous voulez, par exemple dans `C:\Outils\`.
+3. Lancer `HyperOS-wcreator\HyperOS-wcreator.exe`.
+
+Chaque envoi sur `main` reconstruit l'exécutable automatiquement (GitHub Actions, Windows). Pour publier une nouvelle version, il suffit de changer `programVersion` dans `src/main.py`.
+
+Pour les développeurs : `pip install -r requirements.txt`, puis `python main.py` depuis `src`.
 
 ## Données Watch S5
 
