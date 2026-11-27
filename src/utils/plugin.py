@@ -16,7 +16,7 @@ from plugin_api import PluginAPI
 
 class PluginLoader:
     def __init__(self, main_window, ):
-        self.settings = QSettings("Mi Create", "Settings")
+        self.settings = QSettings("HyperOS-wcreator", "Settings")
         self.folder = "plugins"
         self.plugins = {}
         self.main_window = main_window

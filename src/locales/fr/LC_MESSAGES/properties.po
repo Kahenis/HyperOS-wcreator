@@ -1,0 +1,188 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: HyperOS-wcreator\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Theme"
+msgstr "Thème"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Check for Updates"
+msgstr "Vérifier les mises à jour"
+
+msgid "Canvas"
+msgstr "Zone de travail"
+
+msgid "Snap to Guides"
+msgstr "Aimanter aux repères"
+
+msgid "Clip to Device Shape"
+msgstr "Rogner à la forme de l'écran"
+
+msgid "Show Device Outline"
+msgstr "Afficher le contour de l'écran"
+
+msgid "Antialiasing"
+msgstr "Anticrénelage"
+
+msgid "Image Interpolation"
+msgstr "Interpolation des images"
+
+msgid "Plugins"
+msgstr "Extensions"
+
+msgid "General"
+msgstr "Général"
+
+msgid "Widget Type"
+msgstr "Type de widget"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Width"
+msgstr "Largeur"
+
+msgid "Height"
+msgstr "Hauteur"
+
+msgid "Appearance"
+msgstr "Apparence"
+
+msgid "Opacity"
+msgstr "Opacité"
+
+msgid "Visibility Trigger"
+msgstr "Condition de visibilité"
+
+msgid "Hour Hand Smooth"
+msgstr "Aiguille des heures fluide"
+
+msgid "Minute Hand Smooth"
+msgstr "Aiguille des minutes fluide"
+
+msgid "Analog Properties"
+msgstr "Propriétés analogiques"
+
+msgid "Background"
+msgstr "Fond"
+
+msgid "Image"
+msgstr "Image"
+
+msgid "Alignment"
+msgstr "Alignement"
+
+msgid "Anchor Point"
+msgstr "Point d'ancrage"
+
+msgid "Hour Hand"
+msgstr "Aiguille des heures"
+
+msgid "Minute Hand"
+msgstr "Aiguille des minutes"
+
+msgid "Second Hand"
+msgstr "Trotteuse"
+
+msgid "Progress Bar"
+msgstr "Barre de progression"
+
+msgid "Radius"
+msgstr "Rayon"
+
+msgid "Thickness"
+msgstr "Épaisseur"
+
+msgid "Start Angle"
+msgstr "Angle de départ"
+
+msgid "End Angle"
+msgstr "Angle de fin"
+
+msgid "Range"
+msgstr "Plage"
+
+msgid "Minimum Value"
+msgstr "Valeur minimale"
+
+msgid "Maximum Value"
+msgstr "Valeur maximale"
+
+msgid "Minimum Step Value"
+msgstr "Pas minimal"
+
+msgid "Step Value"
+msgstr "Pas"
+
+msgid "Data"
+msgstr "Données"
+
+msgid "Data Source"
+msgstr "Source de données"
+
+msgid "Max Value Source"
+msgstr "Source de la valeur max."
+
+msgid "Images"
+msgstr "Images"
+
+msgid "Default Index"
+msgstr "Index par défaut"
+
+msgid "Digits"
+msgstr "Chiffres"
+
+msgid "Spacing"
+msgstr "Espacement"
+
+msgid "Hide Zeroes"
+msgstr "Masquer les zéros"
+
+msgid "Image List"
+msgstr "Liste d'images"
+
+msgid "Image Count"
+msgstr "Nombre d'images"
+
+msgid "Index"
+msgstr "Index"
+
+msgid "Show Decimals"
+msgstr "Afficher les décimales"
+
+msgid "Number"
+msgstr "Nombre"
+
+msgid "Negative Sign"
+msgstr "Signe moins"
+
+msgid "Decimal Point"
+msgstr "Séparateur décimal"
+
+msgid "Decimal"
+msgstr "Décimale"
+
+msgid "Start X"
+msgstr "X de départ"
+
+msgid "Start Y"
+msgstr "Y de départ"
+
+msgid "End X"
+msgstr "X de fin"
+
+msgid "End Y"
+msgstr "Y de fin"
+
+msgid "Flat Ends"
+msgstr "Extrémités plates"

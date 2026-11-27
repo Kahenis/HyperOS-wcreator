@@ -1,0 +1,296 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: HyperOS-wcreator\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Mi Create"
+msgstr "HyperOS-wcreator"
+
+msgid "Save..."
+msgstr "Enregistrer…"
+
+msgid "Save as..."
+msgstr "Enregistrer sous…"
+
+msgid "About Mi Create"
+msgstr "À propos de HyperOS-wcreator"
+
+msgid "Settings"
+msgstr "Paramètres"
+
+msgid "Build..."
+msgstr "Compiler…"
+
+msgid "Build"
+msgstr "Compiler"
+
+msgid "Explorer"
+msgstr "Explorateur"
+
+msgid "Attributes"
+msgstr "Attributs"
+
+msgid "Exit"
+msgstr "Quitter"
+
+msgid "Edit"
+msgstr "Édition"
+
+msgid "Search..."
+msgstr "Rechercher…"
+
+msgid "File"
+msgstr "Fichier"
+
+msgid "Layout"
+msgstr "Disposition"
+
+msgid "New..."
+msgstr "Nouveau…"
+
+msgid "New File"
+msgstr "Nouveau fichier"
+
+msgid "Open..."
+msgstr "Ouvrir…"
+
+msgid "Open File"
+msgstr "Ouvrir un fichier"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "Redo"
+msgstr "Rétablir"
+
+msgid "About Qt"
+msgstr "À propos de Qt"
+
+msgid "Third Party Notices"
+msgstr "Mentions des composants tiers"
+
+msgid "Unpack..."
+msgstr "Décompiler un cadran…"
+
+msgid "Cut"
+msgstr "Couper"
+
+msgid "Copy"
+msgstr "Copier"
+
+msgid "Paste"
+msgstr "Coller"
+
+msgid "Project Source Code"
+msgstr "Code source du projet"
+
+msgid "Resize Images"
+msgstr "Redimensionner les images"
+
+msgid "Image"
+msgstr "Image"
+
+msgid "Image List"
+msgstr "Liste d'images"
+
+msgid "Digital Number"
+msgstr "Nombre numérique"
+
+msgid "Analog Display"
+msgstr "Affichage analogique"
+
+msgid "Arc Progress"
+msgstr "Arc de progression"
+
+msgid "Documentation"
+msgstr "Documentation"
+
+msgid "Welcome"
+msgstr "Accueil"
+
+msgid "Help"
+msgstr "Aide"
+
+msgid "About"
+msgstr "À propos"
+
+msgid "View"
+msgstr "Affichage"
+
+msgid "Toolbar"
+msgstr "Barre d'outils"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Zoom In"
+msgstr "Zoom avant"
+
+msgid "Zoom Out"
+msgstr "Zoom arrière"
+
+msgid "Full Screen"
+msgstr "Plein écran"
+
+msgid "Create"
+msgstr "Créer"
+
+msgid "Project"
+msgstr "Projet"
+
+msgid "Properties"
+msgstr "Propriétés"
+
+msgid "New Project..."
+msgstr "Nouveau projet…"
+
+msgid "Select device"
+msgstr "Choisir la montre"
+
+msgid "Project name"
+msgstr "Nom du projet"
+
+msgid "Create project..."
+msgstr "Créer le projet…"
+
+msgid "Project location"
+msgstr "Emplacement du projet"
+
+msgid "Build Project..."
+msgstr "Compiler le projet…"
+
+msgid "Configure project..."
+msgstr "Configurer le projet…"
+
+msgid "Watchface name"
+msgstr "Nom du cadran"
+
+msgid "Watchface thumbnail"
+msgstr "Miniature du cadran"
+
+msgid "Build project..."
+msgstr "Compiler le projet…"
+
+msgid "Building project..."
+msgstr "Compilation du projet…"
+
+msgid "Build results..."
+msgstr "Résultats de la compilation…"
+
+msgid "Select resource..."
+msgstr "Choisir une ressource…"
+
+msgid "..."
+msgstr "…"
+
+msgid "Search:"
+msgstr "Rechercher :"
+
+msgid "Resources"
+msgstr "Ressources"
+
+msgid "Add Image..."
+msgstr "Ajouter une image…"
+
+msgid "Layers"
+msgstr "Calques"
+
+msgid "Bring to Front"
+msgstr "Premier plan"
+
+msgid "Bring Forwards"
+msgstr "Avancer"
+
+msgid "Send to Back"
+msgstr "Arrière-plan"
+
+msgid "Send Backwards"
+msgstr "Reculer"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "New Project"
+msgstr "Nouveau projet"
+
+msgid "Open Project"
+msgstr "Ouvrir un projet"
+
+msgid "Manage Project"
+msgstr "Gérer le projet"
+
+msgid "Close Project"
+msgstr "Fermer le projet"
+
+msgid "Tools"
+msgstr "Outils"
+
+msgid "File Toolbar"
+msgstr "Barre Fichier"
+
+msgid "Device type"
+msgstr "Modèle de montre"
+
+msgid "Watchface ID (9 digits)"
+msgstr "ID du cadran (9 chiffres)"
+
+msgid "Export..."
+msgstr "Exporter…"
+
+msgid "Export project"
+msgstr "Exporter le projet"
+
+msgid "Export format"
+msgstr "Format d'export"
+
+msgid "Export to"
+msgstr "Exporter vers"
+
+msgid "No plugins installed"
+msgstr "Aucune extension installée"
+
+msgid "Install Plugin from File"
+msgstr "Installer une extension depuis un fichier"
+
+msgid "Open Plugins Folder"
+msgstr "Ouvrir le dossier des extensions"
+
+msgid "Update Compiler from EasyFace"
+msgstr "Mettre à jour le compilateur depuis EasyFace"
+
+msgid "Reset Settings"
+msgstr "Réinitialiser les paramètres"
+
+msgid "Watchface"
+msgstr "Cadran"
+
+msgid "Configure"
+msgstr "Configurer"
+
+msgid "Disable"
+msgstr "Désactiver"
+
+msgid "Enable"
+msgstr "Activer"
+
+msgid ""
+"<html><head/><body><p><img src=\":/Dark/folder-open.png\"/> <a "
+"href=\"\\&quot;\\&quot;\"><span style=\" text-decoration: underline; "
+"color:#55aaff;\">Open Project...</span></a></p></body></html>"
+msgstr ""
+"<html><head/><body><p><img src=\":/Dark/folder-open.png\"/> <a "
+"href=\"\\&quot;\\&quot;\"><span style=\" text-decoration: underline; "
+"color:#55aaff;\">Ouvrir un projet…</span></a></p></body></html>"
+
+msgid ""
+"<html><head/><body><p><img src=\":/Dark/file-plus.png\"/> <a "
+"href=\"\\&quot;\\&quot;\"><span style=\" text-decoration: underline; "
+"color:#55aaff;\">New Project...</span></a></p></body></html>"
+msgstr ""
+"<html><head/><body><p><img src=\":/Dark/file-plus.png\"/> <a "
+"href=\"\\&quot;\\&quot;\"><span style=\" text-decoration: underline; "
+"color:#55aaff;\">Nouveau projet…</span></a></p></body></html>"

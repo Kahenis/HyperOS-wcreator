@@ -41,6 +41,7 @@ class WatchData(QObject):
             "xiaomi_band_9",
             "xiaomi_band_9_pro",
             "xiaomi_watch_s4",
+            "xiaomi_watch_s5",
             "redmi_watch_5",
             "redmi_watch_5_active",
             "redmi_watch_5_lite"
@@ -261,7 +262,7 @@ class WatchData(QObject):
 
     def updateDataFiles(self, compiler, deviceInfo):
         try:
-            settings = QSettings("Mi Create", "Workspace")
+            settings = QSettings("HyperOS-wcreator", "Workspace")
 
             xml = []
 
@@ -286,6 +287,11 @@ class WatchData(QObject):
                 "462": "xiaomi_watch_s4",
                 "465": "redmi_watch_5",
                 "466": "xiaomi_band_10",
+                "562": "xiaomi_watch_s5",
+                "565": "redmi_watch_6",
+                "567": "xiaomi_band_10_pro",
+                "66590": "redmi_watch_6_active",
+                "66593": "redmi_watch_6_lite",
                 "3651": "redmi_watch_5_active",
                 "3652": "redmi_watch_5_lite"
             }
@@ -303,6 +309,11 @@ class WatchData(QObject):
                 "xiaomi_watch_s1_pro": "Xiaomi Watch S1 Pro",
                 "xiaomi_watch_s3": "Xiaomi Watch S3",
                 "xiaomi_watch_s4": "Xiaomi Watch S4",
+                "xiaomi_watch_s5": "Xiaomi Watch S5",
+                "redmi_watch_6": "Redmi Watch 6",
+                "redmi_watch_6_active": "Redmi Watch 6 Active",
+                "redmi_watch_6_lite": "Redmi Watch 6 Lite",
+                "xiaomi_band_10_pro": "Xiaomi Band 10 Pro",
                 "redmi/poco_watch": "Redmi/Poco Watch",
                 "redmi_watch_2_lite": "Redmi Watch 2 Lite",
                 "redmi_watch_3": "Redmi Watch 3",
@@ -380,9 +391,9 @@ class WatchData(QObject):
             QMessageBox.critical(None, "Data File Update", "Failed to update: "+traceback.format_exc())
 
     def getCompilerVersion(self):
-        settings = QSettings("Mi Create", "Workspace")
+        settings = QSettings("HyperOS-wcreator", "Workspace")
         if settings.value("compilerVersion") is None:
-            version = "v4.22"
+            version = "v4.51"
         else:
             version = settings.value("compilerVersion")
         return version

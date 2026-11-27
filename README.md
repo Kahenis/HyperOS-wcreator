@@ -1,61 +1,60 @@
-<br />
-<h1 align="center"> Mi Create </h1>
-<p align="center"> Unofficial watchface creator for Xiaomi Wearables. Compatible with all Xiaomi wearables made ~2021 and above </p>
+# HyperOS-wcreator
 
-<p align="center">
-    <img src="images/linux.png" alt="linux">
-    <img src="images/windows.png" alt="linux">
-</p>
+Éditeur de cadrans pour montres Xiaomi sous HyperOS, avec la **Xiaomi Watch S5** comme cible principale.
 
-![window](images/window.png)
+Projet privé, basé sur [Mi Create](https://github.com/ooflet/Mi-Create) (ooflet, GPL-3.0). La compilation est assurée par le compilateur [EasyFace](https://github.com/m0tral/EasyFace) (m0tral).
 
-## Features:
-- Simple & good looking 
-- Easy to learn (especially for EasyFace users)
-- Support for .fprj projects
-- Experimental support for Chinese GMF (wfDef.json) projects
-- Quick AOD creation
-- Live watchface preview
-- Multilingual
+## État : étape 1
 
-## Installation:
+- Base Mi Create v1.1.1 importée.
+- **Watch S5** ajoutée : code modèle `562`, écran rond 480×480, 76 sources de données.
+- Ajout aussi de la Redmi Watch 6 / 6 Active / 6 Lite et de la Band 10 Pro.
+- Compilateur EasyFace **v4.51** (24/11/2026) à la place de la v4.22.
+- Interface en **français** par défaut.
+- Mise à jour automatique depuis le dépôt Mi Create d'origine **désactivée**, pour ne pas écraser ce fork.
+- Réglages séparés de Mi Create (clé `HyperOS-wcreator`), les deux peuvent cohabiter.
 
-### Windows
-Download the latest installer from the [releases](https://github.com/ooflet/Mi-Create/releases) tab. Please note only 64-bit versions of Windows 10 (1809 or later) and Windows 11 is supported.
+À venir : écran de démarrage simplifié/expert (étape 2), mode expert et contrôles avant export (étape 3), exécutable Windows (étape 4).
 
-### Linux
-Mi Create fully supports Linux, however there are no binaries for Linux. I do plan to distribute binaries on Linux once a fully stable and feature-rich release is out. If there are any Linux app maintainers who have experience in distributing applications, I would highly appreciate your help.
+## Lancer l'application (Windows)
 
-### MacOS
-Mi Create is not tested on MacOS. All code and libraries should support MacOS, but I make no guarantees. 
+1. Installer [Python 3.12](https://www.python.org/downloads/) en cochant « Add python.exe to PATH ».
+2. Dans un terminal, à la racine du dépôt :
+   ```
+   pip install -r requirements.txt
+   cd src
+   python main.py
+   ```
+   L'application doit être lancée **depuis le dossier `src`**, car elle utilise des chemins relatifs.
 
-## Running source code
-If you want to run from source:
-- Clone repo/download source code directly from GitHub
-- Install Python version 3.12 or above
-- Make a Python virtual environment (optional but recommended)
-- Install dependencies: `pip install -r requirements.txt` or `python -m pip install -r requirements.txt`
-- Execute main.py
+## Données Watch S5
 
-Executing from source however will not create log files, it will output logs to console.
+| Élément | Valeur |
+|---|---|
+| Code modèle (`DeviceType`) | 562 |
+| Écran | 480 × 480, rond, rayon 240, RGB565 |
+| Taille de l'aperçu | **336 × 336, provisoire**, à confirmer par un test de compilation |
 
-## Troubleshooting
-Mi Create can end up running into a few bugs. Please report them with the main log file attached. If you have not changed the install location on Windows during setup, the main log file will be located at  
-`C:\Users\{username}\AppData\Local\Programs\Mi Create\data\app.log`
+Sources de données disponibles, avec leur `id` dans le fichier `.fprj` :
 
-## Testing
-You may test upcoming features in the "next" branch of Mi Create. Usually features in the next branch are not stable and ready to use, so keep this in mind when testing. If you're contributing a relatively minor feature or bug fix pull request the main branch, but if the feature is large and deserves its own major version, push it to the next branch.
+- **Heure et date** : heure, minute, seconde (valeur ou chiffre par chiffre), jour, mois, année, jour de la semaine, AM/PM.
+- **Activité** : pas `0821`, objectif de pas en % `1021`, distance en km `1821`, calories actives `0823` / % `1023`, temps debout `0824` / % `1024`.
+- **Santé** : fréquence cardiaque `0822` (zone `1022`, min `1822`, max `2022`), SpO2 `0825`, stress `0826`, sommeil (durée `0828`, score `1028`, objectif `1828`, qualité `2028`).
+- **Météo** : icône `3031`, température °C `2031` / °F, ressentie, min/max du jour et du lendemain, humidité, vent, pression, UV, visibilité, risque de pluie, qualité de l'air, lever et coucher du soleil.
+- **Système** : batterie `0841`, charge `1041`, Bluetooth `2041`, verrouillage `3041`, mode sommeil `1841`, alarme.
 
-## Help
-If you are looking for a tutorial on Mi Create, please view the documentation at https://ooflet.github.io/docs. If you have any further questions that are not covered by the documentation, feel free to ask on the [discussions](https://github.com/ooflet/Mi-Create/discussions) tab. Otherwise, if there is a bug or issue with Mi Create, submit an [issue](https://github.com/ooflet/Mi-Create/issues) report.
+Le **score de vitalité** (`182B` / `202B`) est présent dans le fichier EasyFace v4.51, mais **désactivé par ses auteurs** (mis en commentaire). Il n'est donc pas proposé pour l'instant.
 
-## Redistribution
+## Mettre à jour les modèles depuis une nouvelle version d'EasyFace
 
-I do not mind the program being redistributed, however please link the Github repository somewhere whether it be the post or the description.
+1. Télécharger le dernier `EasyFace_Gen2_Compiler*.zip` depuis les [Releases EasyFace](https://github.com/m0tral/EasyFace/releases).
+2. Remplacer `src/compiler/compile.exe` par le `Compiler.exe` de l'archive, en le renommant.
+3. Régénérer les données des modèles :
+   ```
+   python tools/update_device_data.py chemin\vers\DeviceInfo.db
+   ```
+4. Si un nouveau modèle est signalé comme « ignoré », ajouter son code dans `src/utils/project.py` et `src/utils/data.py`.
 
-Compiling for different platforms must be done using Nuitka, there are some specific compiled checks special for Nutika in the program. Plus, Nutika gives an added performance benefit.
+## Prudence
 
-
-## Licensing:
-Mi Create is licensed under the GPL-3 licence. [View what you can and can't do](https://gist.github.com/kn9ts/cbe95340d29fc1aaeaa5dd5c059d2e60)   
-Please note that the compiler is made by a third party and is **NOT** open source.
+Un cadran défectueux peut bloquer une montre. Il faut toujours tester d'abord dans l'émulateur EasyFace, et seulement ensuite sur la montre.

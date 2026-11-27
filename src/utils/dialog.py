@@ -198,7 +198,7 @@ class CoreDialog(QDialog):
 
         self.welcomeSidebarAppName = QLabel(self.welcomeSidebar)
         self.welcomeSidebarAppName.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Maximum)
-        self.welcomeSidebarAppName.setText("Mi Create")
+        self.welcomeSidebarAppName.setText("HyperOS-wcreator")
         self.welcomeSidebarAppName.setStyleSheet("font-size: 16pt")
         self.welcomeSidebarAppName.setAlignment(Qt.AlignmentFlag.AlignCenter)
 

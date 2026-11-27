@@ -68,6 +68,11 @@ class FprjProject:
             "462": "xiaomi_watch_s4",
             "465": "redmi_watch_5",
             "466": "xiaomi_band_10",
+            "562": "xiaomi_watch_s5",
+            "565": "redmi_watch_6",
+            "567": "xiaomi_band_10_pro",
+            "66590": "redmi_watch_6_active",
+            "66593": "redmi_watch_6_lite",
             "3651": "redmi_watch_5_active",
             "3652": "redmi_watch_5_lite"
         }

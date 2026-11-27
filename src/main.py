@@ -16,7 +16,7 @@ else:
     logging.basicConfig(level=logging.DEBUG,
                         format="%(asctime)s %(module)s.py:%(lineno)d %(threadName)-10s %(levelname)s %(message)s")
     
-logging.info("-- Starting Mi Create --")
+logging.info("-- Starting HyperOS-wcreator --")
 logging.info("Initializing modules")
 
 import sys
@@ -69,12 +69,12 @@ import resources.resources_rc  # resource import required because it sets up the
 
 from window_ui import Ui_MainWindow
 
-storedSettings = QSettings("Mi Create", "Settings")
-workspaceSettings = QSettings("Mi Create", "Workspace")
+storedSettings = QSettings("HyperOS-wcreator", "Settings")
+workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v1.1.2'
+programVersion = 'v0.1.0'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -158,11 +158,9 @@ class WatchfaceEditor(QMainWindow):
 
         if "Language" not in storedSettings.allKeys():
             logging.info("No language selected")
-            item, accepted = QInputDialog().getItem(None, "Mi Create", "Select Language", self.languageNames, 0, False)
-
-            if item in self.languageNames:
-                if accepted:
-                    self.setSetting("Language", item)
+            # HyperOS-wcreator : français par défaut (modifiable dans Paramètres)
+            if "Français" in self.languageNames:
+                self.setSetting("Language", "Français")
 
         self.loadLanguage(True)
 
@@ -205,7 +203,7 @@ class WatchfaceEditor(QMainWindow):
         logging.info("Exit requested!")
 
         def quitWindow():
-            logging.info("-- Exiting Mi Create --")
+            logging.info("-- Exiting HyperOS-wcreator --")
             logging.info("Disconnecting events")
             for project in self.projects.values():
                 if project.get("canvas"):
@@ -598,7 +596,7 @@ class WatchfaceEditor(QMainWindow):
             # Fires when tab changes
             tabName = self.ui.workspace.tabText(index)
             currentProject = self.getCurrentProject()
-            self.setWindowTitle(tabName + " - Mi Create")
+            self.setWindowTitle(tabName + " - HyperOS-wcreator")
 
             # Clear selection of all canvases
             for project in self.projects.values():
@@ -2020,8 +2018,9 @@ class WatchfaceEditor(QMainWindow):
             <html>
             <head/>
             <body>
-                <p>Mi Create {programVersion}<br/>Visit the <a href="https://github.com/ooflet/Mi-Create/">Github Repo</a> to get help or contribute.</p>
-                <p>Copyright (C) 2024 ooflet<br/>
+                <p>HyperOS-wcreator {programVersion}<br/>Éditeur de cadrans pour montres Xiaomi sous HyperOS.</p>
+                <p>Basé sur <a href="https://github.com/ooflet/Mi-Create/">Mi Create</a> (GPL-3.0), Copyright (C) 2024 ooflet.<br/>
+                    Compilateur : <a href="https://github.com/m0tral/EasyFace">EasyFace</a> de m0tral.<br/>
                     This program comes with ABSOLUTELY NO WARRANTY.<br/>
                     This is free software, and you are welcome to redistribute it<br/>
                     under certain conditions.</p>
@@ -2049,7 +2048,7 @@ class WatchfaceEditor(QMainWindow):
     def showDialog(self, type, text, detailedText="", buttons=None, defaultButton=None, checkbox=None,
                    checkboxTicked=None):
         MessageBox = QMessageBox()
-        MessageBox.setWindowTitle("Mi Create")
+        MessageBox.setWindowTitle("HyperOS-wcreator")
         MessageBox.setWindowIcon(QIcon(":/Images/MiCreate48x48.png"))
         MessageBox.setText(text)
         MessageBox.setDetailedText(detailedText)
@@ -2127,8 +2126,8 @@ if __name__ == "__main__":
             if args.debug:
                 editor.setupDebug()
 
-            if editor.settings["General"]["CheckUpdate"]["value"] == True:
-                threading.Thread(target=editor.checkForUpdates).start()
+            # HyperOS-wcreator : la mise à jour automatique depuis le dépôt Mi Create
+            # d'origine est désactivée (elle remplacerait ce fork).
 
             if args.filename:
                 logging.info("Opening file from argument 1")

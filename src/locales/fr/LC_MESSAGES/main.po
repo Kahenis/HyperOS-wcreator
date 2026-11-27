@@ -1,0 +1,100 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: HyperOS-wcreator\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "You have unsaved project(s) open. Save and quit?"
+msgstr "Des projets ouverts ne sont pas enregistrés. Enregistrer et quitter ?"
+
+msgid "An urgent update {version} was released! The app will now update."
+msgstr ""
+"Une mise à jour urgente {version} est disponible. L'application va se mettre"
+" à jour."
+
+msgid "A new update has been found ({version}). Would you like to update now?"
+msgstr ""
+"Une nouvelle version est disponible ({version}). Mettre à jour maintenant ?"
+
+msgid ""
+"Widget {shape} not implemented in ObjectIcon(), please report as issue."
+msgstr "Le widget {shape} n'est pas géré dans ObjectIcon()."
+
+msgid "Failed to obtain currentItem"
+msgstr "Impossible d'obtenir l'élément sélectionné"
+
+msgid ""
+"No object found in widget list that has the name of currently selected "
+"graphics item: "
+msgstr "Aucun widget de la liste ne porte le nom de l'élément sélectionné : "
+
+msgid "Error occured during property update: Object not found!"
+msgstr "Erreur lors de la mise à jour de la propriété : objet introuvable !"
+
+msgid "Unable to find"
+msgstr "Introuvable"
+
+msgid "Select Folder..."
+msgstr "Choisir un dossier…"
+
+msgid "Add Image..."
+msgstr "Ajouter une image…"
+
+msgid "Are you sure you want to reset all dock widget positions?"
+msgstr "Réinitialiser la position de tous les panneaux ?"
+
+msgid ""
+"Are you sure you want to create your project in the directory of this "
+"program?"
+msgstr "Voulez-vous vraiment créer le projet dans le dossier du programme ?"
+
+msgid "Failed to createNewWorkspace: "
+msgstr "Échec de la création de l'espace de travail : "
+
+msgid "Cannot open project: "
+msgstr "Impossible d'ouvrir le projet : "
+
+msgid "Failed to create a new project: "
+msgstr "Échec de la création du projet : "
+
+msgid "Open Project..."
+msgstr "Ouvrir un projet…"
+
+msgid "Failed to open project: "
+msgstr "Échec de l'ouverture du projet : "
+
+msgid "Failed to save: "
+msgstr "Échec de l'enregistrement : "
+
+msgid "Failed to save project: "
+msgstr "Échec de l'enregistrement du projet : "
+
+msgid "Project saved at "
+msgstr "Projet enregistré dans "
+
+msgid "Save project before building?"
+msgstr "Enregistrer le projet avant la compilation ?"
+
+msgid "Create Widget"
+msgstr "Créer un widget"
+
+msgid "Please set the watchface's name and thumbnail before building!"
+msgstr "Indiquez le nom et la miniature du cadran avant de compiler !"
+
+msgid ""
+"This watch does not support ID assignment, custom IDs will not be applied."
+msgstr ""
+"Cette montre ne gère pas l'attribution d'ID : l'ID personnalisé ne sera pas "
+"appliqué."
+
+msgid "Wine was not found."
+msgstr "Wine est introuvable."
+
+msgid "Building watchface..."
+msgstr "Compilation du cadran…"
+
+msgid "Watchface built successfully at "
+msgstr "Cadran compilé avec succès dans "
