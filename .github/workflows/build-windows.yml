@@ -44,6 +44,7 @@ jobs:
         run: Compress-Archive -Path dist\HyperOS-wcreator -DestinationPath HyperOS-wcreator-windows.zip
 
       - uses: actions/upload-artifact@v4
+        continue-on-error: true   # quota d'artefacts parfois plein : la Release suffit
         with:
           name: HyperOS-wcreator-windows
           path: HyperOS-wcreator-windows.zip
