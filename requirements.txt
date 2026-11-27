@@ -1,0 +1,14 @@
+PyQt6
+PyQt6-QScintilla
+BeautifulSoup4
+pillow
+lxml
+qt6-applications
+xmltodict
+requests
+
+pywin32; sys_platform == "win32"
+
+pyobjc-core; sys_platform == "darwin"
+pyobjc-framework-Cocoa; sys_platform == "darwin"
+pyobjc-framework-Quartz; sys_platform == "darwin"
