@@ -3,7 +3,6 @@ name: Build Windows
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -49,8 +48,20 @@ jobs:
           name: HyperOS-wcreator-windows
           path: HyperOS-wcreator-windows.zip
 
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path src\main.py -Pattern "^programVersion = '(.+)'").Matches[0].Groups[1].Value
+          "tag=$v" >> $env:GITHUB_OUTPUT
+
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: HyperOS-wcreator ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: HyperOS-wcreator-windows.zip
+          body: |
+            Version Windows autonome : décompresser le zip puis lancer HyperOS-wcreator.exe.
+            Commit : ${{ github.sha }}
