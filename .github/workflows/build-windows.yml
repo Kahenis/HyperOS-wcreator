@@ -1,0 +1,55 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install PyQt6 PyQt6-QScintilla BeautifulSoup4 pillow lxml xmltodict requests pywin32 pyinstaller
+
+      - name: Build PyInstaller
+        run: pyinstaller --noconfirm packaging/HyperOS-wcreator.spec
+
+      - name: Test de démarrage
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\HyperOS-wcreator\HyperOS-wcreator.exe" -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) {
+            Get-ChildItem -Recurse dist\HyperOS-wcreator -Filter *.log | ForEach-Object { Get-Content $_.FullName -Tail 40 }
+            throw "L'application s'est arrêtée au démarrage (code $($p.ExitCode))"
+          }
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Démarrage OK"
+
+      - name: Archive
+        shell: pwsh
+        run: Compress-Archive -Path dist\HyperOS-wcreator -DestinationPath HyperOS-wcreator-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HyperOS-wcreator-windows
+          path: HyperOS-wcreator-windows.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: HyperOS-wcreator-windows.zip
