@@ -21,6 +21,8 @@ from typing import Optional
 import xmltodict
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from utils.faceid import newFaceId
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.dirname(HERE)
 DEFAULT_FONT = os.path.join(SRC, "resources", "Inter.ttf")
@@ -342,7 +344,7 @@ def generate(opt: SimpleFaceOptions, parent_dir: str):
     layout += top_layout
 
     # Projet .fprj
-    fprj = {"FaceProject": {"@DeviceType": DEVICE_IDS.get(opt.device, "562"), "@Id": "",
+    fprj = {"FaceProject": {"@DeviceType": DEVICE_IDS.get(opt.device, "562"), "@Id": newFaceId(),
                             "Screen": {"@Title": opt.name, "@Bitmap": "", "Widget": widgets}}}
     path = os.path.join(folder, f"{opt.name}.fprj")
     with open(path, "w", encoding="utf-8") as f:

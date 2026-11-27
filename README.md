@@ -28,6 +28,9 @@ L'assistant est aussi accessible depuis l'écran d'accueil et depuis *Fichier �
 ### Étape 2 (v0.2.0)
 - Choix du mode au démarrage, assistant du mode simplifié (`src/simple/`).
 
+### v0.2.1
+- Identifiant de cadran unique (9 chiffres) par projet. L'ID par défaut de Mi Create (`167210065`), partagé par tous les projets, est remplacé automatiquement à la compilation.
+
 À venir : mode expert et contrôles avant export (étape 3).
 
 ## Installation (Windows, sans Python)

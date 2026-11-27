@@ -49,7 +49,7 @@ import json
 import traceback
 
 from utils.binary import WatchfaceBinary
-from utils.project import WatchData, XiaomiProject, FprjProject, GMFProject, FprjWidget
+from utils.project import WatchData, XiaomiProject, FprjProject, GMFProject, FprjWidget, newFaceId, needsNewFaceId
 from utils.dialog import CoreDialog, MultiFieldDialog
 from utils.theme import Theme
 from utils.menu import ContextMenu
@@ -75,7 +75,7 @@ workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v0.2.0'
+programVersion = 'v0.2.1'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -1939,6 +1939,9 @@ class WatchfaceEditor(QMainWindow):
             project = currentProject["project"]
             previousTheme = project.currentTheme
             project.setTheme("default")
+            # identifiant unique : remplace l'ID par défaut partagé de Mi Create
+            if needsNewFaceId(project.themes["default"]["data"]["FaceProject"].get("@Id")):
+                project.setId(newFaceId())
             thumbnail = currentProject["canvas"].renderBuildThumbnail(project.getImageFolder())
             if thumbnail is None:
                 project.setTheme(previousTheme)

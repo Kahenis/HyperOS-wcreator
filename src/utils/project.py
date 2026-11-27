@@ -39,6 +39,9 @@ class ProjectTools:
     def __init__(self):
         pass
 
+from utils.faceid import DEFAULT_FACE_ID, newFaceId, needsNewFaceId  # noqa: E402
+
+
 class FprjProject:  
     def __init__(self):
         self.watchData = WatchData()
@@ -266,6 +269,7 @@ class FprjProject:
             aodTemplate = deepcopy(self.watchFileBlank)
 
             template["FaceProject"]["@DeviceType"] = list(self.deviceIds.keys())[list(self.deviceIds.values()).index(str(device))]
+            template["FaceProject"]["@Id"] = newFaceId()
             aodTemplate["FaceProject"]["@DeviceType"] = list(self.deviceIds.keys())[list(self.deviceIds.values()).index(str(device))]
 
             folder = os.path.join(path, name)
