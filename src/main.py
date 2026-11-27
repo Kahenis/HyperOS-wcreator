@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import (QInputDialog, QMessageBox, QApplication, QProgressB
                              QDialogButtonBox, QFileDialog, QWidget, QVBoxLayout, QMenu,
                              QFrame, QColorDialog, QFontDialog, QLabel, QListWidgetItem, QToolButton,
                              QAbstractItemView, QSplashScreen, QDialog, QUndoView, QCheckBox, QHBoxLayout)
-from PyQt6.QtGui import QIcon, QPixmap, QDesktopServices, QDrag, QImage, QPainter, QFontDatabase, QFont, QAction
+from PyQt6.QtGui import QIcon, QPixmap, QDesktopServices, QDrag, QImage, QPainter, QFontDatabase, QFont, QAction, QActionGroup
 from PyQt6.QtCore import Qt, QSettings, QSize, QUrl, pyqtSignal
 from window import FramelessDialog
 
@@ -65,6 +65,8 @@ from widgets.delegates import ResourcesDelegate
 from widgets.editor import Editor, XMLLexer, JsonLexer
 from translate import Translator
 from simple.wizard import SimpleWizard, ModeChooser, resetStartupMode
+from utils.facecheck import check_face, heaviest_images, PREVIEW_QUALITY_LABELS
+from widgets.facereport import FaceReportDialog
 
 import resources.resources_rc  # resource import required because it sets up the icons
 
@@ -75,7 +77,7 @@ workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v0.2.1'
+programVersion = 'v0.3.0'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -270,10 +272,38 @@ class WatchfaceEditor(QMainWindow):
             self.showDialog("info", "Le choix entre mode simplifié et mode expert sera proposé au prochain démarrage.")
 
         resetModeAction.triggered.connect(resetMode)
+        qualityMenu = QMenu("Qualité de la miniature", self)
+        qualityGroup = QActionGroup(qualityMenu)
+        current = QSettings("HyperOS-wcreator", "Settings").value("PreviewQuality", "equilibree")
+        for key, label in PREVIEW_QUALITY_LABELS.items():
+            act = QAction(label, qualityMenu, checkable=True)
+            act.setChecked(key == current)
+            act.triggered.connect(lambda checked, k=key: self.setPreviewQuality(k))
+            qualityGroup.addAction(act)
+            qualityMenu.addAction(act)
+
         firstAction = self.ui.menuFile.actions()[0] if self.ui.menuFile.actions() else None
         self.ui.menuFile.insertAction(firstAction, wizardAction)
         self.ui.menuFile.insertAction(firstAction, resetModeAction)
+        self.ui.menuFile.insertMenu(firstAction, qualityMenu)
         self.ui.menuFile.insertSeparator(firstAction)
+
+    def showFaceReport(self, facePath, project):
+        try:
+            expected = WatchData().previewSizes.get(project.getDeviceType())
+            report = check_face(facePath, expected_id=project.getId(), expected_preview=expected)
+            heavy = None
+            if isinstance(project, FprjProject) and project.getImageFolder():
+                heavy = heaviest_images(project.getImageFolder())
+            quality = QSettings("HyperOS-wcreator", "Settings").value("PreviewQuality", "equilibree")
+            label = {"maximale": "maximale", "equilibree": "équilibrée", "legere": "légère"}.get(quality, "")
+            FaceReportDialog(report, heavy, label, self).exec()
+        except Exception as e:
+            logging.exception("Rapport de compilation impossible")
+            self.showDialog("warning", f"Le cadran a été compilé, mais son contrôle a échoué : {e}")
+
+    def setPreviewQuality(self, value):
+        QSettings("HyperOS-wcreator", "Settings").setValue("PreviewQuality", value)
 
     def launchSimpleWizard(self):
         wizard = SimpleWizard(self.coreDialog if self.coreDialog.isVisible() else self)
@@ -1978,11 +2008,16 @@ class WatchfaceEditor(QMainWindow):
             if currentProject["project"].getDeviceType() != "redmi_watch_3_active":
                 binary = WatchfaceBinary(os.path.join(compileDirectory, fileLocation))
                 binary.setId(currentProject["project"].getId())
+                binary.binary.close()
+                del binary
             else:
                 self.showDialog("info", _("This watch does not support ID assignment, custom IDs will not be applied."))
             
             self.statusBar().showMessage(_("Watchface built successfully at ") + f"{compileDirectory}\\{fileLocation}",
                                          3000)
+
+            # HyperOS-wcreator : contrôle du fichier produit + rapport
+            self.showFaceReport(os.path.join(compileDirectory, fileLocation), currentProject["project"])
 
         progressBar = QProgressBar()
         progressBar.setRange(0, 0)

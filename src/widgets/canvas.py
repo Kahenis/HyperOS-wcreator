@@ -17,7 +17,7 @@ sys.path.append("..")
 from utils.data import WatchData
 from utils.project import FprjWidget, GMFWidget
 
-from PyQt6.QtCore import pyqtSignal, QPoint, QPointF, QSize, QRect, QRectF, QLineF, QTimer, Qt, QModelIndex
+from PyQt6.QtCore import pyqtSignal, QPoint, QPointF, QSize, QRect, QRectF, QLineF, QTimer, Qt, QModelIndex, QSettings
 from PyQt6.QtGui import QPainter, QPainterPath, QPen, QColor, QPixmap, QIcon, QBrush, QImage, QStandardItemModel
 from PyQt6.QtWidgets import (QApplication, QGraphicsPathItem, QGraphicsScene, QGraphicsSceneMouseEvent, QGraphicsView, QGraphicsItem, QGraphicsRectItem, QGraphicsLineItem,
                             QToolButton, QGraphicsPixmapItem, QGraphicsEllipseItem, QMessageBox, QRubberBand, QGraphicsDropShadowEffect, QHBoxLayout, QVBoxLayout)
@@ -468,7 +468,17 @@ class Canvas(QGraphicsView):
         self.scene().render(painter, QRectF(0, 0, size[0], size[1]), area)
         painter.end()
 
-        image.save(os.path.join(imageFolder, fileName))
+        target = os.path.join(imageFolder, fileName)
+        image.save(target)
+
+        # allège la miniature selon le réglage « Qualité de la miniature »
+        quality = QSettings("HyperOS-wcreator", "Settings").value("PreviewQuality", "equilibree")
+        if quality != "maximale":
+            from PIL import Image as PILImage
+            from utils.facecheck import reduce_for_rle
+            with PILImage.open(target) as im:
+                reduced = reduce_for_rle(im, quality)
+            reduced.save(target)
 
         # rétablit l'affichage normal de l'éditeur
         self.loadObjects(self.project, self.snap, self.interpolation, self.clip, self.outline)

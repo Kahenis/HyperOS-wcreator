@@ -31,7 +31,11 @@ L'assistant est aussi accessible depuis l'écran d'accueil et depuis *Fichier �
 ### v0.2.1
 - Identifiant de cadran unique (9 chiffres) par projet. L'ID par défaut de Mi Create (`167210065`), partagé par tous les projets, est remplacé automatiquement à la compilation.
 
-À venir : mode expert et contrôles avant export (étape 3).
+### Étape 3 (v0.3.0)
+- **Qualité de la miniature** (menu *Fichier*) : *Maximale*, *Équilibrée* (par défaut, environ 2 fois plus légère) ou *Légère*. La miniature est lissée puis ses couleurs sont réduites, pour que la compression RLE de la montre soit efficace.
+- **Rapport après chaque compilation** : affiche la miniature réellement enregistrée dans le `.face` (décodée), puis contrôle la signature, l'identifiant, le nom, la taille de la miniature et le poids total. Il liste aussi les images les plus lourdes du projet.
+- Module `utils/facecheck.py` : analyse d'un `.face` et décodage de la miniature (RLE 32 bits BGRA).
+
 
 ## Installation (Windows, sans Python)
 

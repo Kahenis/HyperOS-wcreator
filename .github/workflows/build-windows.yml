@@ -22,7 +22,7 @@ jobs:
       - name: Dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install PyQt6 PyQt6-QScintilla BeautifulSoup4 pillow lxml xmltodict requests pywin32 pyinstaller
+          pip install PyQt6 PyQt6-QScintilla BeautifulSoup4 pillow numpy lxml xmltodict requests pywin32 pyinstaller
 
       - name: Build PyInstaller
         run: pyinstaller --noconfirm packaging/HyperOS-wcreator.spec
