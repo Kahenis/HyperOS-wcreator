@@ -48,6 +48,7 @@ jobs:
         with:
           name: HyperOS-wcreator-windows
           path: HyperOS-wcreator-windows.zip
+          retention-days: 1   # l'exe est publié dans la Release, l'artefact n'est qu'une copie
 
       - name: Version
         id: ver
