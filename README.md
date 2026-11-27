@@ -4,7 +4,18 @@
 
 Projet privé, basé sur [Mi Create](https://github.com/ooflet/Mi-Create) (ooflet, GPL-3.0). La compilation est assurée par le compilateur [EasyFace](https://github.com/m0tral/EasyFace) (m0tral).
 
-## État : étape 1
+## Modes
+
+Au démarrage, l'application propose deux modes (choix mémorisable, réinitialisable dans le menu Fichier) :
+
+- **Mode simplifié** : un assistant en 5 étapes génère un cadran complet, avec aperçu en direct. Les étapes : nom et montre, fond (couleur ou image recadrée automatiquement, graduations), heure (numérique avec jour et date, ou analogique avec trotteuse ; couleurs, police, graisse), jusqu'à 4 données (pas, cœur, batterie, calories, SpO2, stress, sommeil, météo…), puis création et compilation. Le projet s'ouvre ensuite dans l'éditeur pour d'éventuels ajustements.
+- **Mode expert** : l'éditeur complet hérité de Mi Create.
+
+L'assistant est aussi accessible depuis l'écran d'accueil et depuis *Fichier › Nouveau cadran avec l'assistant…*.
+
+## Historique
+
+### Étape 1
 
 - Base Mi Create v1.1.1 importée.
 - **Watch S5** ajoutée : code modèle `562`, écran rond 480×480, 76 sources de données.
@@ -14,7 +25,10 @@ Projet privé, basé sur [Mi Create](https://github.com/ooflet/Mi-Create) (oofle
 - Mise à jour automatique depuis le dépôt Mi Create d'origine **désactivée**, pour ne pas écraser ce fork.
 - Réglages séparés de Mi Create (clé `HyperOS-wcreator`), les deux peuvent cohabiter.
 
-À venir : écran de démarrage simplifié/expert (étape 2), mode expert et contrôles avant export (étape 3), exécutable Windows (étape 4).
+### Étape 2 (v0.2.0)
+- Choix du mode au démarrage, assistant du mode simplifié (`src/simple/`).
+
+À venir : mode expert et contrôles avant export (étape 3).
 
 ## Installation (Windows, sans Python)
 

@@ -217,6 +217,11 @@ class CoreDialog(QDialog):
         self.welcomeSidebarOpenProject = QPushButton(self.welcomeSidebar)
         self.welcomeSidebarOpenProject.setIcon(QIcon().fromTheme("document-open"))
 
+        # HyperOS-wcreator : accès au mode simplifié depuis l'accueil
+        self.welcomeSidebarWizard = QPushButton(self.welcomeSidebar)
+        self.welcomeSidebarWizard.setIcon(QIcon().fromTheme("document-new"))
+        self.welcomeSidebarWizard.setText("Assistant (mode simplifié)")
+
         self.welcomeSidebarSettings = QToolButton(self.welcomeSidebar)
         self.welcomeSidebarSettings.setIcon(QIcon().fromTheme("preferences-desktop"))
 
@@ -227,6 +232,7 @@ class CoreDialog(QDialog):
         self.welcomeSidebarLayout.addWidget(self.welcomeSidebarLine)
         self.welcomeSidebarLayout.addWidget(self.welcomeSidebarNewProject)
         self.welcomeSidebarLayout.addWidget(self.welcomeSidebarOpenProject)
+        self.welcomeSidebarLayout.addWidget(self.welcomeSidebarWizard)
         self.welcomeSidebarLayout.addStretch()
         self.welcomeSidebarLayout.addWidget(self.welcomeSidebarSettings)
 

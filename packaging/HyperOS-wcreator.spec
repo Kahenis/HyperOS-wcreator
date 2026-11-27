@@ -22,6 +22,8 @@ a = Analysis(
     datas=datas,
     hiddenimports=[
         "PyQt6.Qsci",
+        "simple.generator",
+        "simple.wizard",
         "xmltodict",
         "win32api",
         "win32con",

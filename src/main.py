@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import (QInputDialog, QMessageBox, QApplication, QProgressB
                              QDialogButtonBox, QFileDialog, QWidget, QVBoxLayout, QMenu,
                              QFrame, QColorDialog, QFontDialog, QLabel, QListWidgetItem, QToolButton,
                              QAbstractItemView, QSplashScreen, QDialog, QUndoView, QCheckBox, QHBoxLayout)
-from PyQt6.QtGui import QIcon, QPixmap, QDesktopServices, QDrag, QImage, QPainter, QFontDatabase, QFont
+from PyQt6.QtGui import QIcon, QPixmap, QDesktopServices, QDrag, QImage, QPainter, QFontDatabase, QFont, QAction
 from PyQt6.QtCore import Qt, QSettings, QSize, QUrl, pyqtSignal
 from window import FramelessDialog
 
@@ -64,6 +64,7 @@ from widgets.properties import PropertiesWidget
 from widgets.delegates import ResourcesDelegate
 from widgets.editor import Editor, XMLLexer, JsonLexer
 from translate import Translator
+from simple.wizard import SimpleWizard, ModeChooser, resetStartupMode
 
 import resources.resources_rc  # resource import required because it sets up the icons
 
@@ -74,7 +75,7 @@ workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v0.1.1'
+programVersion = 'v0.2.0'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -155,6 +156,7 @@ class WatchfaceEditor(QMainWindow):
 
         logging.info("Initializing Dialogs")
         self.setupDialogs()
+        self.setupSimpleMode()
 
         if "Language" not in storedSettings.allKeys():
             logging.info("No language selected")
@@ -254,6 +256,33 @@ class WatchfaceEditor(QMainWindow):
             self.showNormal()
         else:
             self.showFullScreen()
+
+    def setupSimpleMode(self):
+        """HyperOS-wcreator : assistant (mode simplifié) et choix du mode au démarrage."""
+        self.coreDialog.welcomeSidebarWizard.clicked.connect(self.launchSimpleWizard)
+
+        wizardAction = QAction("Nouveau cadran avec l'assistant…", self)
+        wizardAction.triggered.connect(self.launchSimpleWizard)
+        resetModeAction = QAction("Redemander le mode au démarrage", self)
+
+        def resetMode():
+            resetStartupMode()
+            self.showDialog("info", "Le choix entre mode simplifié et mode expert sera proposé au prochain démarrage.")
+
+        resetModeAction.triggered.connect(resetMode)
+        firstAction = self.ui.menuFile.actions()[0] if self.ui.menuFile.actions() else None
+        self.ui.menuFile.insertAction(firstAction, wizardAction)
+        self.ui.menuFile.insertAction(firstAction, resetModeAction)
+        self.ui.menuFile.insertSeparator(firstAction)
+
+    def launchSimpleWizard(self):
+        wizard = SimpleWizard(self.coreDialog if self.coreDialog.isVisible() else self)
+        if wizard.exec() and wizard.resultPath:
+            self.openProject(projectLocation=wizard.resultPath)
+            if wizard.compileNow:
+                self.compileProject()
+            return True
+        return False
 
     def showWelcome(self):
         self.coreDialog.welcomePage.clear()
@@ -2152,7 +2181,11 @@ if __name__ == "__main__":
                 editor.resize(1280, 720)
             else:
                 splash.close()
-                editor.showWelcome()
+                # HyperOS-wcreator : mode simplifié ou expert
+                if ModeChooser.startupMode() == "simple" and editor.launchSimpleWizard():
+                    pass
+                else:
+                    editor.showWelcome()
 
             if window != None:
                 window.close()
