@@ -56,6 +56,7 @@ class ShellFolderDialog(QDialog):
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.itemExpanded.connect(self._expand)
+        self.tree.itemCollapsed.connect(self._collapse)
         self.tree.currentItemChanged.connect(self._selected)
         self.tree.itemDoubleClicked.connect(lambda it, _c: it.setExpanded(not it.isExpanded()))
         lay.addWidget(self.tree, 1)
@@ -90,17 +91,19 @@ class ShellFolderDialog(QDialog):
         if folder is None:
             return
         self.setCursor(Qt.CursorShape.WaitCursor)
+        from studio.phone import subfolder
+        subs, errors = [], []
         try:
-            subs = []
-            for item in folder.Items():
+            try:
+                items = list(folder.Items())
+            except Exception as e:  # noqa: BLE001
+                items, errors = [], [str(e)]
+            for item in items:
                 try:
-                    if not item.IsFolder:
-                        continue
+                    sub = subfolder(item)
                     name = _name(item)
-                    if name.lower().endswith((".zip", ".cab", ".7z")):
-                        continue                    # l'Explorateur présente les archives comme des dossiers
-                    sub = item.GetFolder
-                except Exception:  # noqa: BLE001 - élément inaccessible : ignoré
+                except Exception as e:  # noqa: BLE001 - élément inaccessible
+                    errors.append(str(e))
                     continue
                 if sub is not None:
                     subs.append((name, sub))
@@ -110,9 +113,22 @@ class ShellFolderDialog(QDialog):
                 node.addChild(child)
                 self._add_placeholder(child)
             if not subs:
-                node.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.DontShowIndicator)
+                # on dit ce qui se passe au lieu d'un nœud muet
+                msg = ("(vide : déverrouillez le téléphone et choisissez « Transfert de fichiers », puis rouvrez)"
+                       if not errors else f"(inaccessible : {errors[0][:120]})")
+                info = QTreeWidgetItem([msg])
+                info.setFlags(Qt.ItemFlag.NoItemFlags)
+                node.addChild(info)
+                if not errors and items:
+                    node.child(0).setText(0, f"(aucun dossier, {len(items)} fichier(s))")
         finally:
             self.unsetCursor()
+
+    def _collapse(self, node):
+        """Un nœud resté vide (téléphone verrouillé…) sera relu à la prochaine ouverture."""
+        if node.childCount() == 1 and node.child(0).text(0).startswith("("):
+            node.takeChildren()
+            self._add_placeholder(node)
 
     def _selected(self, node, _prev):
         folder = node.data(0, Qt.ItemDataRole.UserRole) if node else None
