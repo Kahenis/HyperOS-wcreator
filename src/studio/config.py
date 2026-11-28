@@ -24,6 +24,11 @@ class Config(dict):
                 self.update(json.load(f))
         except Exception:
             pass
+        # anciennes versions : identifiant interne de l'Explorateur (::{…}) -> chemin lisible
+        from studio.phone import normalize
+        for key in ("phone_dir", "send_dir"):
+            if str(self.get(key) or "").startswith("::"):
+                self[key] = normalize(self.get(key + "_label") or "")
         if not self.get("creations_dir"):
             self["creations_dir"] = default_creations_dir()
 

@@ -48,53 +48,83 @@ def run_task(owner, fn, done, failed=None, progress=None):
 # =====================================================================  paramètres
 
 class SettingsDialog(QDialog):
+    ROWS = [
+        ("phone_dir", "Dossier des cadrans du téléphone",
+         "Exemple : Ce PC\\HONOR Magic V2\\Mémoire de stockage interne\\Android\\data\\com.xiaomi.wearable"
+         "\\files\\WatchFace — à taper, coller ou choisir avec Parcourir. Téléphone branché en USB, "
+         "déverrouillé, en mode « Transfert de fichiers ». Un dossier ordinaire (C:\\…) marche aussi."),
+        ("send_dir", "Dossier d'envoi (Download du téléphone)",
+         "Exemple : Ce PC\\HONOR Magic V2\\Mémoire de stockage interne\\Download — les cadrans terminés "
+         "y sont déposés ; installez-les ensuite depuis Gadgetbridge."),
+        ("creations_dir", "Dossier de mes créations",
+         "Vos cadrans modifiés (.face) et leurs projets, sur ce PC."),
+    ]
+
     def __init__(self, cfg, parent=None):
         super().__init__(parent)
         self.cfg = cfg
         self.setWindowTitle("Paramètres")
-        self.setMinimumWidth(720)
+        self.setMinimumWidth(860)
         lay = QVBoxLayout(self)
-        form = QFormLayout()
-        lay.addLayout(form)
-        self.fields = {}
-        rows = [
-            ("phone_dir", "Dossier des cadrans du téléphone",
-             "Le dossier qui contient les sous-dossiers des cadrans installés (nommés par un numéro, "
-             "par exemple 120917418637). Téléphone branché en USB, déverrouillé, en mode « Transfert de fichiers »."),
-            ("send_dir", "Dossier d'envoi (Download du téléphone)",
-             "Les cadrans terminés y sont déposés ; installez-les ensuite depuis Gadgetbridge."),
-            ("creations_dir", "Dossier de mes créations",
-             "Vos cadrans modifiés (.face) et leurs projets, sur ce PC."),
-        ]
-        for key, label, hint in rows:
-            line = QLineEdit(cfg.get(key + "_label") or cfg.get(key) or "")
-            line.setReadOnly(True)
-            line.setPlaceholderText("Non défini")
-            btn = QPushButton("Parcourir…")
-            btn.clicked.connect(lambda _=False, k=key, l=line: self.browse(k, l))
+        self.lines, self.states = {}, {}
+        for key, label, hint in self.ROWS:
+            title = QLabel(f"<b>{label}</b>")
+            lay.addWidget(title)
             row = QHBoxLayout()
+            line = QLineEdit(cfg.get(key) or "")
+            line.setPlaceholderText("Non défini")
+            line.editingFinished.connect(lambda k=key, l=line: self.store(k, l.text()))
             row.addWidget(line, 1)
-            row.addWidget(btn)
-            box = QVBoxLayout()
-            box.addLayout(row)
+            browse = QPushButton("Parcourir…")
+            browse.clicked.connect(lambda _=False, k=key: self.browse(k))
+            row.addWidget(browse)
+            if key != "creations_dir":
+                check = QPushButton("Vérifier")
+                check.clicked.connect(lambda _=False, k=key: self.check(k))
+                row.addWidget(check)
+            lay.addLayout(row)
+            state = QLabel()
+            state.setWordWrap(True)
+            lay.addWidget(state)
             h = QLabel(hint)
             h.setObjectName("hint")
             h.setWordWrap(True)
-            box.addWidget(h)
-            form.addRow(QLabel(f"<b>{label}</b>"), box)
-            self.fields[key] = line
+            lay.addWidget(h)
+            lay.addSpacing(8)
+            self.lines[key], self.states[key] = line, state
+        tools = QHBoxLayout()
+        log = QPushButton("Ouvrir le journal de lecture")
+        log.clicked.connect(self.open_log)
+        tools.addWidget(log)
         cache = QPushButton("Vider le cache des cadrans copiés")
         cache.clicked.connect(self.clear_cache)
-        lay.addWidget(cache, 0, Qt.AlignmentFlag.AlignLeft)
-        about = QLabel(f"HyperOS-wcreator {VERSION} — usage personnel. Polices sous licence SIL OFL "
-                       "(voir le dossier des licences).")
+        tools.addWidget(cache)
+        tools.addStretch(1)
+        lay.addLayout(tools)
+        about = QLabel(f"HyperOS-wcreator {VERSION} — usage personnel. Polices sous licence SIL OFL.")
         about.setObjectName("hint")
         lay.addWidget(about)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.button(QDialogButtonBox.StandardButton.Close).setText("Fermer")
         bb.rejected.connect(self.accept)
         lay.addWidget(bb)
 
-    def browse(self, key, line):
+    def store(self, key, text):
+        value = phone.normalize(text) if key != "creations_dir" else text.strip()
+        if value != (self.cfg.get(key) or ""):
+            self.cfg[key] = value
+            self.cfg[key + "_label"] = value
+            self.cfg.save()
+            self.states[key].setText("")
+        if self.lines[key].text() != value:
+            self.lines[key].setText(value)
+
+    def accept(self):
+        for key, line in self.lines.items():          # une saisie non validée par Entrée compte aussi
+            self.store(key, line.text())
+        super().accept()
+
+    def browse(self, key):
         if key != "creations_dir" and phone.IS_WINDOWS:
             from studio import shellbrowser
             title = "Dossier des cadrans du téléphone" if key == "phone_dir" else "Dossier d'envoi (Download)"
@@ -103,26 +133,58 @@ class SettingsDialog(QDialog):
                     if key == "phone_dir" else
                     "Ouvrez Ce PC › votre téléphone › Mémoire de stockage interne, puis choisissez Download.")
             try:
-                got = shellbrowser.choose(phone._shell(), title, hint, self)
+                got = shellbrowser.choose(None, title, hint, self)
             except Exception as e:  # noqa: BLE001
                 QMessageBox.warning(self, "Paramètres", f"Impossible de parcourir les dossiers : {e}")
                 return
             if not got:
                 return
-            path, label = got
+            _, label = got
+            path = label
         else:
             path = QFileDialog.getExistingDirectory(self, "Choisir un dossier", self.cfg.get(key) or "")
             if not path:
                 return
-            label = path
-        self.cfg[key] = path
-        self.cfg[key + "_label"] = label
-        self.cfg.save()
-        line.setText(label)
+        self.lines[key].setText(phone.normalize(path) if key != "creations_dir" else path)
+        self.store(key, self.lines[key].text())
+
+    def check(self, key):
+        self.store(key, self.lines[key].text())
+        path = self.cfg.get(key)
+        state = self.states[key]
+        state.setStyleSheet("color:#9a9aa6")
+        state.setText("Vérification en cours…")
+
+        def work(progress, cancelled):
+            if key == "phone_dir":
+                found = phone.scan(path, progress, cancelled, read=False)
+                return f"✓ {len(found)} cadran(s) trouvé(s)"
+            return "✓ " + phone.check_send_dir(path)
+
+        def done(msg):
+            state.setStyleSheet("color:#7bd88f")
+            state.setText(msg)
+
+        def failed(msg):
+            state.setStyleSheet("color:#ff7a6b")
+            state.setText("✗ " + msg)
+
+        def progress(msg):
+            if isinstance(msg, str):
+                state.setText(msg)
+
+        run_task(self, work, done, failed, progress)
+
+    def open_log(self):
+        path = phone.log_path()
+        if not os.path.exists(path):
+            QMessageBox.information(self, "Journal", "Pas encore de journal : lancez une lecture ou une vérification.")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def clear_cache(self):
         phone.clear_cache()
-        QMessageBox.information(self, "Paramètres", "Cache vidé : les cadrans seront recopiés à la prochaine lecture.")
+        QMessageBox.information(self, "Paramètres", "Cache vidé : les cadrans seront relus à la prochaine lecture.")
 
 
 # =====================================================================  accueil
