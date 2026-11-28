@@ -88,6 +88,30 @@ Les enregistrements suivent l'ordre des `DataItem…` du manifest.
 16 octets : référence (`id | type << 24`), x u16, y u16, 8 octets nuls.
 Pour une aiguille, x = centre − pivotX (ex. 240 − 16 = 224), y = 0.
 
+## Organisation générale (validée sur Custom analog et Beyond time)
+
+1. En-tête fixe de 0xA8 octets.
+   - 0x1C : nombre de thèmes (u8) : 2 = normal + AOD ; 4 = 2 styles + 2 AOD.
+   - 0x1D : nombre de couleurs de recoloration (u8).
+2. Table des couleurs de recoloration : N × u32.
+3. Un bloc de 0xA0 octets par thème :
+   - u32 options (`0x80000000`, ou `0x8200000A` si recoloration) ;
+   - u32 offset de la miniature (0 pour un AOD) ;
+   - 10 paires (nombre u32, offset u32) : tables des enregistrements par type ;
+   - nom du thème, UTF-8 sur 64 octets ;
+   - 8 octets : le dernier u32 vaut 1 pour un thème AOD.
+4. Tables des enregistrements de 16 octets, puis données de disposition.
+5. Traductions du nom du cadran : `FF FF FF FF`, u32 = 1, 33 longueurs (u32),
+   puis les 33 chaînes UTF-8 sans séparateur, dans cet ordre de langues :
+   en, zh_CN, zh_TW, ja, es, fr, de, ru, pt_BR, pt_PT, it, ko, tr, nl, th,
+   sv, da, vi, nb, pl, fi, in, el, ro, cs, uk, sk, hu, zh_HK, iw, ar, lt, bg
+   (l'ordre du manifest est différent pour zh_HK, iw et ar).
+6. Miniature (image 480×480), puis images, listes d'images, éléments de données.
+   Le fichier se termine exactement à la fin du dernier élément de données.
+
+« Venation 2 » (slots conditionnels, groupes) a des blocs de thème décalés
+de 16 octets : probablement 2 types de sections supplémentaires (12 paires).
+
 ## Reste à faire
 
 Champs inconnus de l'en-tête (0x04–0x1F, 0x6C–0x7F, table des couleurs),
