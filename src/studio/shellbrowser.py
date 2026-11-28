@@ -146,5 +146,10 @@ class ShellFolderDialog(QDialog):
 
 def choose(shell, title, hint="", parent=None):
     """Renvoie (chemin mémorisable, libellé lisible) ou None."""
+    if shell is None:
+        import pythoncom
+        import win32com.client
+        pythoncom.CoInitialize()
+        shell = win32com.client.Dispatch("Shell.Application")
     dlg = ShellFolderDialog(shell, title, hint, parent)
     return dlg.result_folder if dlg.exec() == QDialog.DialogCode.Accepted else None

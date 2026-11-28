@@ -25,6 +25,13 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.4.6
+- Chemins **lisibles et modifiables** (`Ce PC\HONOR Magic V2\Mémoire de stockage interne\…`), à taper, coller
+  ou choisir ; le dossier est retrouvé nom par nom depuis « Ce PC » (l'identifiant interne mémorisé avant était
+  refusé : « Paramètre incorrect »). Anciens réglages convertis automatiquement.
+- Boutons **Vérifier** (nombre de cadrans trouvés, ou étape manquante avec le contenu du dossier) et
+  **Ouvrir le journal de lecture** ; le journal est écrit dans tous les cas, erreur complète comprise.
+
 ### v0.4.5
 - Lecture du téléphone réécrite avec les éléments Shell (IShellItem) : énumération et lecture directe des
   fichiers par flux, sans le copier-coller de l'Explorateur (qui ne fonctionnait pas en tâche de fond).
