@@ -370,8 +370,8 @@ class EditorPage(QWidget):
         self.sec_bg = Section("Fond")
         modes = QHBoxLayout()
         self.bg_modes = QButtonGroup(self)
-        for key, label in (("origine", "D'origine"), ("teinte", "Teinter"), ("genere", "Fond de la bibliothèque"),
-                           ("photo", "Ma photo")):
+        for key, label in (("origine", "D'origine"), ("teinte", "Teinter"), ("cadran", "Cadran de la bibliothèque"),
+                           ("genere", "Fond généré"), ("photo", "Ma photo")):
             r = QRadioButton(label)
             r.setProperty("key", key)
             self.bg_modes.addButton(r)
@@ -393,6 +393,14 @@ class EditorPage(QWidget):
             self.bg_gallery.add(key, label)
         self.bg_gallery.chosen.connect(self._bg_style)
         self.sec_bg.add(self.bg_gallery)
+        self.dial_gallery = Gallery(icon=84, rows=3, text=True)
+        self.dial_gallery.chosen.connect(lambda k: self._set("background", "dial", k))
+        self.sec_bg.add(self.dial_gallery)
+        self.dial_folder_btn = QPushButton("Ajouter mes propres cadrans…")
+        self.dial_folder_btn.setToolTip("Ouvre le dossier où déposer vos images de cadran (PNG 480×480 de préférence)")
+        self.dial_folder_btn.clicked.connect(self._open_dial_folder)
+        self.sec_bg.add(self.dial_folder_btn)
+        self._dial_keys = None
         prow = QHBoxLayout()
         self.photo_btn = QPushButton("Choisir une photo…")
         self.photo_btn.clicked.connect(self._pick_photo)
@@ -495,6 +503,8 @@ class EditorPage(QWidget):
         self.dig_time.setVisible(caps["chiffres_heure"])
         self.dig_other.setVisible(caps["chiffres_autres"])
         self.sec_decor.setVisible(caps["decor"])
+        if project.settings["background"]["mode"] == "cadran":
+            self._load_dials()
         self._sync_widgets()
         self._loading = False
         self.info.setText(f"Origine : {project.original_name} ({project.original_id})\n"
@@ -510,6 +520,7 @@ class EditorPage(QWidget):
             btn.setChecked(btn.property("key") == b["mode"])
         self.bg_color.set(b["color"])
         self.bg_gallery.select(b["style"])
+        self.dial_gallery.select(b.get("dial"))
         self.zoom.setValue(int(b["zoom"] * 100))
         self.dx.setValue(int(b["dx"] * 100))
         self.dy.setValue(int(b["dy"] * 100))
@@ -529,10 +540,14 @@ class EditorPage(QWidget):
         mode = self.project.settings["background"]["mode"]
         self.bg_color.setVisible(mode in ("teinte", "genere"))
         self.bg_gallery.setVisible(mode == "genere")
+        self.dial_gallery.setVisible(mode == "cadran")
+        self.dial_folder_btn.setVisible(mode == "cadran")
         self.photo_row.setVisible(mode == "photo")
         self.bg_hint.setText({
             "origine": "Le fond d'origine est conservé.",
             "teinte": "Le fond d'origine garde son dessin (graduations, compteurs…) et prend la couleur choisie.",
+            "cadran": "Le fond est remplacé par un cadran complet (graduations, compteurs…) ; les aiguilles, "
+                      "chiffres et données du cadran restent par-dessus.",
             "genere": "Le fond est remplacé : les graduations dessinées dans le fond d'origine disparaissent.",
             "photo": "Votre photo remplit le cadran ; réglez le cadrage avec le zoom et les décalages.",
         }[mode])
@@ -554,10 +569,42 @@ class EditorPage(QWidget):
         if group == "background" and key == "mode":
             if value == "photo" and not self.project.settings["background"].get("photo"):
                 self._pick_photo()
+            if value == "cadran":
+                self._load_dials()
+                if not self.project.settings["background"].get("dial") and self._dial_keys:
+                    self.project.settings["background"]["dial"] = self._dial_keys[0]
+                    self.dial_gallery.select(self._dial_keys[0])
             self._bg_widgets()
         if (group, key) in (("hands", "color"),):
             self._refresh_galleries()
         self.refresh()
+
+    def _dial_dir(self):
+        return os.path.join(self.win.cfg["creations_dir"], "Bibliothèque", "Cadrans")
+
+    def _load_dials(self, force=False):
+        """Vignettes des cadrans (chargées au premier usage, puis gardées)."""
+        if self._dial_keys is not None and not force:
+            return
+        self.dial_gallery.clear()
+        self._dial_keys = []
+        for key, label in bgl.dial_library(self._dial_dir()):
+            try:
+                img = bgl.circle_preview(bgl.dial_image(key, (480, 480)), 84)
+            except Exception:  # noqa: BLE001 - image illisible : ignorée
+                continue
+            self.dial_gallery.add(key, label, img)
+            self._dial_keys.append(key)
+        self.dial_gallery.select(self.project.settings["background"].get("dial"))
+
+    def _open_dial_folder(self):
+        d = self._dial_dir()
+        os.makedirs(d, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(d))
+        QMessageBox.information(self, "Mes cadrans",
+                                "Déposez vos images de cadran dans ce dossier (PNG 480×480 de préférence, "
+                                "fond transparent autour du rond), puis cliquez sur OK pour les afficher.")
+        self._load_dials(force=True)
 
     def _bg_color(self, value):
         self._set("background", "color", value)

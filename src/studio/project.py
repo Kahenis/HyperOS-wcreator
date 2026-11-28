@@ -28,7 +28,7 @@ TIME_DIGITS = {0x1108, 0x1110}
 DEFAULTS = {
     "name": "",
     "background": {"mode": "origine", "color": "#1a4dc1", "dark": None, "style": "radial",
-                   "photo": None, "zoom": 1.0, "dx": 0.0, "dy": 0.0},
+                   "photo": None, "zoom": 1.0, "dx": 0.0, "dy": 0.0, "dial": None},
     "hands": {"style": "origine", "color": None, "seconds_color": None},
     "digits": {"font": None, "color": None, "time": True, "others": True},
     "decor": {"color": None},
@@ -170,6 +170,8 @@ class FaceProject:
                     fn = lambda el=el: bg.colorize_background(self._orig_image(el), _col(b["color"]), _col(b["dark"]))
                 elif b["mode"] == "genere":
                     fn = lambda size=size: bg.make(b["style"], _col(b["color"]), _col(b["dark"]), size=size[0]).resize(size)
+                elif b["mode"] == "cadran" and b.get("dial") and os.path.exists(bg.dial_path(b["dial"])):
+                    fn = lambda size=size: bg.dial_image(b["dial"], size)
                 elif b["mode"] == "photo" and b.get("photo") and os.path.exists(b["photo"]):
                     fn = lambda size=size: bg.fit_photo(b["photo"], size, b["zoom"], b["dx"], b["dy"])
                 else:
@@ -303,6 +305,13 @@ class FaceProject:
             shutil.copyfile(photo, dst)
             settings["background"]["photo"] = dst
             self.settings["background"]["photo"] = dst
+        dial = settings["background"].get("dial")
+        if dial and not dial.startswith("lib:") and os.path.exists(dial) \
+                and os.path.dirname(os.path.abspath(dial)) != os.path.abspath(pdir):
+            dst = os.path.join(pdir, "cadran" + (os.path.splitext(dial)[1] or ".png"))
+            shutil.copyfile(dial, dst)
+            settings["background"]["dial"] = dst
+            self.settings["background"]["dial"] = dst
         with open(os.path.join(pdir, "projet.json"), "w", encoding="utf-8") as f:
             json.dump({"file": f"{name}.face", "face_id": self.face_id, "origin": self.origin_label,
                        "original_id": self.original_id, "settings": settings}, f, ensure_ascii=False, indent=1)

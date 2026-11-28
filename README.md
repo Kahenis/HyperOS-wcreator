@@ -12,7 +12,8 @@ son propre compilateur (`src/xiaomi/`, format documenté dans `src/xiaomi/FORMAT
    fichiers » ; un dossier ordinaire marche aussi), le dossier d'envoi (Download du téléphone) et le dossier de
    mes créations. Les chemins sont mémorisés.
 2. **Mes cadrans** : les cadrans du téléphone s'affichent avec leur miniature ; un clic ouvre l'éditeur.
-3. **Mode simple** : palettes express, nom, fond (teinte, 14 fonds générés, photo), 8 styles d'aiguilles,
+3. **Mode simple** : palettes express, nom, fond (teinte, 27 cadrans complets de la bibliothèque, 14 fonds
+   générés, photo), 8 styles d'aiguilles,
    36 polices libres pour les chiffres, couleur du décor ; aperçu en direct (à 10:08 ou à l'heure réelle).
 4. **Envoyer à la montre** : compilation, nouvel identifiant, miniature régénérée, nom dans les 33 langues ;
    le fichier est déposé dans Download, à installer avec Gadgetbridge.
@@ -22,6 +23,11 @@ SIL OFL (`src/studio/assets/fonts/licences/`). L'ancienne application issue de M
 le dépôt mais n'est plus compilée.
 
 ## Historique
+
+### v0.4.1
+- Bibliothèque de **27 cadrans complets** (`src/studio/assets/cadrans/`) : mode de fond « Cadran de la
+  bibliothèque ». On peut ajouter ses propres images dans `Mes créations/Bibliothèque/Cadrans`
+  (bouton « Ajouter mes propres cadrans… »).
 
 ### v0.4.0 — nouvelle application
 - Lecture des cadrans du téléphone (USB/MTP via l'Explorateur, avec cache local) ou d'un dossier ordinaire.
