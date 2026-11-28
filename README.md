@@ -25,6 +25,11 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.4.4
+- Sélecteur et lecture du téléphone : la mémoire interne d'un téléphone MTP n'est pas marquée « dossier » par
+  l'Explorateur ; on tente désormais d'ouvrir tout élément qui n'est pas un fichier. Message explicite quand un
+  dossier reste vide ou inaccessible ; refermer puis rouvrir un nœud le relit.
+
 ### v0.4.3
 - Sélecteur de dossier maison (`studio/shellbrowser.py`) : la fenêtre « Rechercher un dossier » de Windows
   refusait les dossiers du téléphone (« Le dossier ne peut pas être utilisé »). Le nouveau sélecteur parcourt

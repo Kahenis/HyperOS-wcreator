@@ -86,6 +86,33 @@ def _item_name(item):
     return str(item.Name)
 
 
+def subfolder(item):
+    """
+    Dossier Shell d'un élément, ou None si c'est un fichier. On ne se fie pas
+    seulement à IsFolder : sur un téléphone (MTP), la mémoire interne et
+    certains dossiers ne sont pas marqués comme tels mais restent ouvrables.
+    """
+    def flag(name):
+        try:
+            return bool(getattr(item, name))
+        except Exception:  # noqa: BLE001
+            return False
+    name = _item_name(item)
+    if name.lower().endswith((".zip", ".cab", ".7z", ".rar")):
+        return None                         # l'Explorateur présente les archives comme des dossiers
+    try:
+        size = int(item.Size or 0)
+    except Exception:  # noqa: BLE001
+        size = 0
+    if not (flag("IsFolder") or flag("IsBrowsable")) and size > 0:
+        return None                         # un fichier (les dossiers ont une taille nulle)
+    try:
+        sub = item.GetFolder
+    except Exception:  # noqa: BLE001 - c'était un fichier
+        return None
+    return sub if sub is not None else None
+
+
 def _wait_file(path, size=None, timeout=120):
     t0 = time.time()
     last = -1
@@ -114,14 +141,14 @@ def _scan_shell(path, progress, cancelled):
             if cancelled():
                 return
             name = _item_name(item)
-            if item.IsFolder:
-                if depth < MAX_DEPTH and not name.startswith("."):
-                    progress(f"Recherche… {'/'.join(rel + [name])}")
-                    sub = item.GetFolder
-                    if sub is not None:
-                        walk(sub, rel + [name], depth + 1)
-            elif name.lower() in ("resource.bin", "resource"):
+            if name.lower() in ("resource.bin", "resource"):
                 found.append((item, folder, rel))
+                continue
+            if depth < MAX_DEPTH and not name.startswith("."):
+                sub = subfolder(item)
+                if sub is not None:
+                    progress(f"Recherche… {'/'.join(rel + [name])}")
+                    walk(sub, rel + [name], depth + 1)
 
     walk(root, [], 0)
     index_path = os.path.join(cache_dir(), "index.json")
