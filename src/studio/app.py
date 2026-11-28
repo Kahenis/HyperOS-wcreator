@@ -426,23 +426,41 @@ class EditorPage(QWidget):
         P.addWidget(self.sec_bg)
 
         # aiguilles
-        self.sec_hands = Section("Aiguilles")
-        self.hand_gallery = Gallery(icon=72, rows=1, text=True)
+        self.sec_hands = Section("Aiguilles", "8 styles dessinés (couleur au choix) et 64 aiguilles en images "
+                                 "(couleurs d'origine, ou teintées si vous choisissez une couleur).")
+        self.sec_hands.add(QLabel("<b>Heures et minutes</b>"))
+        self.hand_gallery = Gallery(icon=72, rows=3, text=True)
         self.hand_gallery.add("origine", "D'origine")
         for key, (label, desc) in hndl.STYLES.items():
             self.hand_gallery.add(key, label).setToolTip(desc)
-        self.hand_gallery.setFixedHeight(2 * (72 + 26) + 12)
+        for key, label in hndl.library():
+            self.hand_gallery.add(key, label)
         self.hand_gallery.chosen.connect(lambda k: self._set("hands", "style", k))
         self.sec_hands.add(self.hand_gallery)
         self.sec_hands.add(QLabel("Couleur des aiguilles"))
         self.hand_color = ColorRow()
         self.hand_color.changed.connect(lambda v: self._set("hands", "color", v))
         self.sec_hands.add(self.hand_color)
+        self.scale_h = self._size_slider("Taille des heures", "scale_h")
+        self.scale_m = self._size_slider("Taille des minutes", "scale_m")
+
+        self.sec_hands.add(QLabel("<b>Trotteuse</b>"))
+        self.sec_gallery = Gallery(icon=60, rows=2, text=True)
+        self.sec_gallery.add("assortie", "Assortie").setToolTip("Version fine du style choisi pour les aiguilles")
+        self.sec_gallery.add("origine", "D'origine")
+        for key, (label, desc) in hndl.STYLES.items():
+            self.sec_gallery.add(key, label).setToolTip(desc)
+        for key, label in hndl.library():
+            self.sec_gallery.add(key, label)
+        self.sec_gallery.chosen.connect(lambda k: self._set("hands", "seconds_style", k))
+        self.sec_hands.add(self.sec_gallery)
         self.sec_hands.add(QLabel("Couleur de la trotteuse"))
         self.sec_color = ColorRow()
         self.sec_color.changed.connect(lambda v: self._set("hands", "seconds_color", v))
         self.sec_hands.add(self.sec_color)
+        self.scale_s = self._size_slider("Taille de la trotteuse", "scale_s")
         P.addWidget(self.sec_hands)
+        self._lib_icons_done = False
 
         # chiffres
         self.sec_digits = Section("Chiffres", "Police appliquée aux chiffres du cadran (36 polices libres).")
@@ -486,6 +504,28 @@ class EditorPage(QWidget):
         P.addWidget(self.sec_decor)
         P.addStretch(1)
 
+    def _size_slider(self, label, key):
+        row = QHBoxLayout()
+        name = QLabel(label)
+        name.setMinimumWidth(150)
+        row.addWidget(name)
+        sl = QSlider(Qt.Orientation.Horizontal)
+        sl.setRange(50, 130)
+        sl.setValue(100)
+        value = QLabel("100 %")
+        value.setMinimumWidth(48)
+        sl.valueChanged.connect(lambda v: (value.setText(f"{v} %"), self._set("hands", key, v / 100)))
+        row.addWidget(sl, 1)
+        row.addWidget(value)
+        reset = QPushButton("100 %")
+        reset.setObjectName("chip")
+        reset.clicked.connect(lambda: sl.setValue(100))
+        row.addWidget(reset)
+        w = QWidget()
+        w.setLayout(row)
+        self.sec_hands.add(w)
+        return sl
+
     # ------------------------------------------------------------ projet
 
     def load(self, project):
@@ -526,8 +566,12 @@ class EditorPage(QWidget):
         self.dy.setValue(int(b["dy"] * 100))
         self._bg_widgets()
         self.hand_gallery.select(s["hands"]["style"])
+        self.sec_gallery.select(s["hands"].get("seconds_style", "assortie"))
         self.hand_color.set(s["hands"]["color"])
         self.sec_color.set(s["hands"]["seconds_color"])
+        self.scale_h.setValue(round(s["hands"].get("scale_h", 1.0) * 100))
+        self.scale_m.setValue(round(s["hands"].get("scale_m", 1.0) * 100))
+        self.scale_s.setValue(round(s["hands"].get("scale_s", 1.0) * 100))
         for i in range(self.font_list.count()):
             it = self.font_list.item(i)
             it.setSelected(it.data(Qt.ItemDataRole.UserRole) == s["digits"]["font"])
@@ -560,7 +604,15 @@ class EditorPage(QWidget):
             self.bg_gallery.set_icon(key, bgl.circle_preview(bgl.make(key, col, dark, size=128), 64))
         hcol = bgl.parse_color(s["hands"]["color"]) if s["hands"]["color"] else (240, 240, 240)
         for key in hndl.STYLES:
-            self.hand_gallery.set_icon(key, hndl.preview(key, hcol, 72))
+            icon = hndl.preview(key, hcol, 72)
+            self.hand_gallery.set_icon(key, icon)
+            self.sec_gallery.set_icon(key, icon)
+        if not self._lib_icons_done:           # vignettes des aiguilles en images : une seule fois
+            for key, _ in hndl.library():
+                icon = hndl.preview(key, size=72)
+                self.hand_gallery.set_icon(key, icon)
+                self.sec_gallery.set_icon(key, icon)
+            self._lib_icons_done = True
 
     def _set(self, group, key, value):
         if self._loading or self.project is None:

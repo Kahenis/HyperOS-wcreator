@@ -29,7 +29,8 @@ DEFAULTS = {
     "name": "",
     "background": {"mode": "origine", "color": "#1a4dc1", "dark": None, "style": "radial",
                    "photo": None, "zoom": 1.0, "dx": 0.0, "dy": 0.0, "dial": None},
-    "hands": {"style": "origine", "color": None, "seconds_color": None},
+    "hands": {"style": "origine", "color": None, "seconds_color": None, "seconds_style": "assortie",
+              "scale_h": 1.0, "scale_m": 1.0, "scale_s": 1.0},
     "digits": {"font": None, "color": None, "time": True, "others": True},
     "decor": {"color": None},
 }
@@ -45,6 +46,12 @@ class PreviewModel(FaceModel):
     def __init__(self, data):
         super().__init__(data)
         self.overrides = {}          # offset -> Image ; ("liste", offset) -> [Image]
+        self.pads = {}               # offset d'image d'aiguille -> élargissement de chaque côté
+
+    def hand_pad(self, ref):
+        ident, rtype = ref_split(ref)
+        el = self.objects.get((rtype, ident))
+        return self.pads.get(el.offset, 0) if el is not None else 0
 
     def image(self, ref):
         ident, rtype = ref_split(ref)
@@ -130,6 +137,15 @@ class FaceProject:
         self.decor_lists = [el for el in m.objects.values() if el.kind == "liste"
                             and el.offset not in self.digit_lists]
 
+    def _hand_style(self, role):
+        h = self.settings["hands"]
+        if role != "seconde":
+            return h["style"]
+        sec = h.get("seconds_style", "assortie")
+        if sec == "assortie":                # trotteuse fine assortie aux aiguilles générées
+            return h["style"] if h["style"] in hnd.STYLES else "origine"
+        return sec
+
     def capabilities(self):
         return {
             "fond": bool(self.backgrounds),
@@ -160,6 +176,7 @@ class FaceProject:
         """offset -> Image (images) et ("liste", offset) -> [Image] d'après les réglages."""
         s = self.settings
         out = {}
+        self.pads = {}
         # fond
         b = s["background"]
         if b["mode"] != "origine":
@@ -180,23 +197,42 @@ class FaceProject:
         # aiguilles
         h = s["hands"]
         for role, hand, img_el in self.hands:
+            style = self._hand_style(role)
             color = _col(h["seconds_color"] if role == "seconde" else h["color"])
-            style = h["style"]
-            if style == "origine" and color is None:
+            scale = float(h.get({"heure": "scale_h", "minute": "scale_m"}.get(role, "scale_s"), 1.0))
+            resized = abs(scale - 1) > 1e-3
+            if style == "origine" and color is None and not resized:
                 continue
             shadow = self._memo(("ombre?", img_el.offset), lambda img_el=img_el: hnd.is_shadow(self._orig_image(img_el)))
             size = (img_el.fields["w"], img_el.fields["h"])
             pivot = (hand.fields["px"], hand.fields["py"])
-            key = ("aiguille", img_el.offset, role, style, h["color"], h["seconds_color"])
-            if shadow:
-                if style == "origine":
-                    continue                         # une ombre ne se recolore pas
-                fn = lambda style=style, size=size, pivot=pivot, role=role: hnd.make_shadow(style, size, pivot, role)
-            elif style == "origine":
-                fn = lambda img_el=img_el, color=color: bg.tint(self._orig_image(img_el), color)
+            key = ("aiguille", img_el.offset, role, style, h["color"], h["seconds_color"], round(scale, 3))
+            orig_w = img_el.fields["w"]
+            if style == "origine":
+                src = self._memo(("orig", img_el.offset), lambda img_el=img_el: self._orig_image(img_el))
+                pad = hnd.pad_needed(src, pivot, pivot[1] * scale, size, pivot) if scale > 1 else 0
             else:
-                c = color or ((255, 80, 60) if role == "seconde" else (255, 255, 255))
-                fn = lambda style=style, size=size, pivot=pivot, c=c, role=role: hnd.make_hand(style, size, pivot, c, role)
+                pad = hnd.style_pad(style, size, pivot, role, scale)
+            if pad:
+                self.pads[img_el.offset] = pad
+            fsize, fpivot = (orig_w + 2 * pad, size[1]), (pivot[0] + pad, pivot[1])
+            if shadow:
+                if style == "origine":       # une ombre ne se recolore pas, mais suit la taille
+                    fn = lambda img_el=img_el, pivot=pivot, scale=scale, fsize=fsize, fpivot=fpivot: \
+                        hnd.rescale(self._orig_image(img_el), pivot, scale, fsize, fpivot)
+                else:
+                    fn = lambda style=style, role=role, scale=scale, fsize=fsize, fpivot=fpivot: \
+                        hnd.make_shadow(style, fsize, fpivot, role, scale, fit_width=False)
+            elif style == "origine":
+                def fn(img_el=img_el, pivot=pivot, scale=scale, color=color, fsize=fsize, fpivot=fpivot):
+                    img = hnd.rescale(self._orig_image(img_el), pivot, scale, fsize, fpivot)
+                    return bg.tint(img, color) if color else img
+            else:
+                c = color
+                if c is None and not style.startswith("img:"):
+                    c = (255, 80, 60) if role == "seconde" else (255, 255, 255)
+                fn = lambda style=style, c=c, role=role, scale=scale, fsize=fsize, fpivot=fpivot: \
+                    hnd.make_hand(style, fsize, fpivot, c, role, scale=scale, fit_width=False)
             out[img_el.offset] = self._memo(key, fn)
         # chiffres
         d = s["digits"]
@@ -230,6 +266,7 @@ class FaceProject:
 
     def render(self, theme=0, clock=None):
         self.model.overrides = self.overrides()
+        self.model.pads = dict(self.pads)
         self.model.clock = clock
         return self.model.render(theme)
 
@@ -254,6 +291,8 @@ class FaceProject:
         s = self.settings
         return (s["name"] != self.original_name or s["background"]["mode"] != "origine"
                 or s["hands"]["style"] != "origine" or s["hands"]["color"] or s["hands"]["seconds_color"]
+                or s["hands"].get("seconds_style", "assortie") != "assortie"
+                or any(abs(s["hands"].get(k, 1.0) - 1) > 1e-3 for k in ("scale_h", "scale_m", "scale_s"))
                 or s["digits"]["font"] or s["digits"]["color"] or s["decor"]["color"])
 
     # ------------------------------------------------------------ export
@@ -267,6 +306,8 @@ class FaceProject:
                 progress(i, total)
             if isinstance(key, tuple):
                 ed.replace_list(key[1], value)
+            elif self.pads.get(key):
+                ed.widen_hand(key, value, self.pads[key])
             else:
                 ed.replace_image(key, value)
         name = (self.settings["name"] or self.original_name).strip()

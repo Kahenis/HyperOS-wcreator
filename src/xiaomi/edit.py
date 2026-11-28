@@ -83,6 +83,40 @@ class Editor:
         self.replacements[offset] = ximg.encode(img, template)
         self.model._images.pop(offset, None)
 
+    def _patch(self, offset, fn):
+        cur = bytearray(self.replacements.get(offset, self.bin.data[offset:offset + self.bin.blocks[offset].size]))
+        fn(cur)
+        self.replacements[offset] = bytes(cur)
+
+    def widen_hand(self, img_offset, img, pad):
+        """
+        Remplace l'image d'une aiguille par une image plus large de `pad` pixels
+        de chaque côté : le pivot des aiguilles qui l'utilisent et leur position
+        (dispositions et groupes, tous thèmes) sont décalés d'autant, pour que
+        le centre de rotation reste au même endroit.
+        """
+        template = self.bin.data[img_offset:img_offset + self.bin.blocks[img_offset].size]
+        self.replacements[img_offset] = ximg.encode(img, template, resize=True)
+        m = self.model
+        ident = next(el.ident for el in m.objects.values() if el.kind == "image" and el.offset == img_offset)
+        hand_refs = set()
+        for el in m.objects.values():
+            if el.kind == "aiguille" and el.fields["ref"] & 0xFFFFFF == ident and el.fields["ref"] >> 24 == 2:
+                self._patch(el.offset, lambda b: struct.pack_into("<H", b, 20, struct.unpack_from("<H", b, 20)[0] + pad))
+                hand_refs.add((7 << 24) | el.ident)
+        for rec in self.bin.records:
+            if rec.rtype == 0 and struct.unpack_from("<I", self.bin.data, rec.offset)[0] in hand_refs:
+                self._patch(rec.offset, lambda b: struct.pack_into("<h", b, 4, struct.unpack_from("<h", b, 4)[0] - pad))
+        for el in m.objects.values():
+            if el.kind == "groupe" and any(ref in hand_refs for ref, _, _ in el.fields["children"]):
+                def fix(b, count=len(el.fields["children"])):
+                    for i in range(count):
+                        pos, ref = struct.unpack_from("<II", b, 44 + 8 * i)
+                        if ref in hand_refs:
+                            x = ((pos & 0xFFFF) - pad) & 0xFFFF
+                            struct.pack_into("<I", b, 44 + 8 * i, (pos & 0xFFFF0000) | x)
+                self._patch(el.offset, fix)
+
     def replace_list(self, offset, frames):
         """Remplace toutes les images d'une liste (chiffres, icônes…), à taille identique."""
         template = self.bin.data[offset:offset + self.bin.blocks[offset].size]

@@ -140,6 +140,10 @@ class FaceModel:
             self._images[key] = ximg.decode_list(el.raw)
         return self._images[key]
 
+    def hand_pad(self, ref):
+        """Élargissement d'une image d'aiguille (aperçu avant compilation) ; 0 par défaut."""
+        return 0
+
     # ------------------------------------------------------------ valeurs
 
     def value(self, code, fine=False):
@@ -237,8 +241,9 @@ class FaceModel:
                 return
             ang = f["astart"] + (v - f["vstart"]) / f["vrange"] * f["arange"] if f["vrange"] else f["astart"]
             cx, cy = x + f["px"], y + f["py"]
+            pad = self.hand_pad(f["ref"])        # image élargie de `pad` pixels de chaque côté
             layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-            layer.alpha_composite(img, (x, y))
+            layer.paste(img, (x - pad, y), img)
             canvas.alpha_composite(layer.rotate(-ang, center=(cx, cy), resample=Image.Resampling.BICUBIC))
         elif k == "barre":
             f = el.fields
