@@ -116,12 +116,14 @@ def _raw_of(img: Image.Image, fmt: int) -> bytes:
     raise ValueError(f"format d'image {fmt:#x} non géré")
 
 
-def encode(img: Image.Image, template: bytes) -> bytes:
+def encode(img: Image.Image, template: bytes, resize=False) -> bytes:
     """
     Encode `img` en reprenant le format et la compression du bloc `template`
     (le bloc d'origine que l'on remplace). La taille doit être identique.
     """
     fmt, comp, w, h, _ = parse_header(template)
+    if resize:
+        w, h = img.size
     if img.size != (w, h):
         raise ValueError(f"l'image doit faire {w}×{h} pixels (reçu {img.size[0]}×{img.size[1]})")
     raw = _raw_of(img, fmt)

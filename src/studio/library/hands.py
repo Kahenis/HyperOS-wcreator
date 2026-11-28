@@ -6,7 +6,13 @@ hauteur, point de pivot) : la pointe vers le haut, le pivot là où la montre
 fait tourner l'image. On dessine en 4× puis on réduit, pour des bords lisses.
 """
 
+import json
+import os
+from functools import lru_cache
+
 from PIL import Image, ImageDraw
+
+from studio.paths import asset
 
 SS = 4  # suréchantillonnage
 
@@ -40,13 +46,104 @@ def _darker(color, k=0.45):
     return (int(r * (1 - k)), int(g * (1 - k)), int(b * (1 - k)), 255)
 
 
-def make_hand(style, size, pivot, color, role="minute", accent=None):
+# ------------------------------------------------------------ aiguilles en images
+
+@lru_cache(maxsize=1)
+def _catalog():
+    try:
+        with open(asset("aiguilles", "catalogue.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except OSError:
+        return {}
+
+
+def library():
+    """Aiguilles en images livrées avec l'application : [(clé « img:nom », libellé)]."""
+    return [(f"img:{name}", f"Aiguille {i}") for i, name in enumerate(sorted(_catalog()), 1)
+            if os.path.exists(asset("aiguilles", name + ".png"))]
+
+
+@lru_cache(maxsize=96)
+def load_image(key):
+    """(image pointe en haut, (px, py) du pivot) d'une aiguille de la bibliothèque."""
+    name = key[4:]
+    img = Image.open(asset("aiguilles", name + ".png")).convert("RGBA")
+    px, py = _catalog()[name]
+    return img, (px, py)
+
+
+def place(img, src_pivot, size, pivot, length, fit_width=True):
     """
-    style : clé de STYLES ; size : (largeur, hauteur) de l'image d'origine ;
-    pivot : (px, py) ; color : (r, g, b) ; role : "heure", "minute" ou "seconde".
+    Pose `img` (pointe en haut, pivot `src_pivot`) dans un cadre `size` dont le
+    pivot est `pivot`, avec une longueur pointe→pivot de `length` pixels. Si
+    l'aiguille est plus large que le cadre, elle est réduite pour tenir entière.
     """
     w, h = size
     px, py = pivot
+    spx, spy = src_pivot
+    s = length / max(spy, 1)
+    if fit_width:
+        left, right = spx * s, (img.width - spx) * s
+        room = min(px, w - px)
+        if max(left, right) > room:
+            s *= room / max(left, right)
+    scaled = img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    layer.paste(scaled, (round(px - spx * s), round(py - spy * s)))   # ce qui dépasse du cadre est coupé
+    out.alpha_composite(layer)
+    return out
+
+
+def pad_needed(src, src_pivot, length, size, pivot):
+    """
+    Marge (en pixels, de chaque côté) à ajouter au cadre pour que l'aiguille
+    `src`, posée avec la longueur `length`, y tienne en entier.
+    """
+    import math
+    w = size[0]
+    px = pivot[0]
+    s = length / max(src_pivot[1], 1)
+    need = max(src_pivot[0], src.width - src_pivot[0]) * s
+    room = min(px, w - px)
+    return max(0, math.ceil(need - room) + 1)
+
+
+def style_pad(style, size, pivot, role="minute", scale=1.0):
+    """Marge nécessaire pour une aiguille de la bibliothèque (0 pour les styles dessinés)."""
+    if not style.startswith("img:"):
+        return 0
+    src, src_pivot = load_image(style)
+    return pad_needed(src, src_pivot, hand_length(pivot, role, scale), size, pivot)
+
+
+def hand_length(pivot, role, scale):
+    return min(pivot[1] - 1, (pivot[1] - 2) * REACH.get(role, 0.9) * scale)
+
+
+def rescale(img, pivot, scale, size=None, new_pivot=None):
+    """Agrandit ou réduit une aiguille existante autour de son pivot (cadre éventuellement élargi)."""
+    if abs(scale - 1) < 1e-3 and size is None:
+        return img
+    return place(img, pivot, size or img.size, new_pivot or pivot, pivot[1] * scale, fit_width=False)
+
+
+def make_hand(style, size, pivot, color, role="minute", accent=None, scale=1.0, fit_width=True):
+    """
+    style : clé de STYLES ou « img:… » ; size : (largeur, hauteur) de l'image d'origine ;
+    pivot : (px, py) ; color : (r, g, b) ou None (couleurs de l'image) ;
+    role : "heure", "minute" ou "seconde" ; scale : taille relative (1 = normale).
+    """
+    w, h = size
+    px, py = pivot
+    if style.startswith("img:"):
+        src, src_pivot = load_image(style)
+        out = place(src, src_pivot, size, pivot, hand_length(pivot, role, scale), fit_width)
+        if color is not None:
+            from studio.library.backgrounds import tint
+            out = tint(out, color)
+        return out
+    color = color or (255, 255, 255)
     col = tuple(color[:3]) + (255,)
     acc = tuple(accent[:3]) + (255,) if accent else _lighter(col)
     W, H, PX, PY = w * SS, h * SS, px * SS, py * SS
@@ -54,7 +151,7 @@ def make_hand(style, size, pivot, color, role="minute", accent=None):
     d = ImageDraw.Draw(img)
 
     half_room = min(PX, W - PX)                       # demi-largeur disponible autour du pivot
-    tip = PY - (PY - 2 * SS) * REACH.get(role, 0.9)  # ordonnée de la pointe
+    tip = max(SS, PY - (PY - 2 * SS) * REACH.get(role, 0.9) * scale)  # ordonnée de la pointe
     L = PY - tip
     tail = min(H - 2 * SS, PY + L * (0.22 if role == "seconde" else 0.12))
     hw = max(SS * 1.2, min(half_room * WIDTH.get(role, 0.5), L * SLIM.get(role, 0.05)))
@@ -121,19 +218,21 @@ def is_shadow(img):
     return lum < 50 and soft > 0.4
 
 
-def make_shadow(style, size, pivot, role):
+def make_shadow(style, size, pivot, role, scale=1.0, fit_width=True):
     """Ombre douce correspondant à une aiguille générée."""
     from PIL import ImageFilter
-    hand = make_hand(style, size, pivot, (0, 0, 0), role)
+    hand = make_hand(style, size, pivot, (0, 0, 0), role, scale=scale, fit_width=fit_width)
     alpha = hand.getchannel("A").point(lambda v: v * 0.55).filter(ImageFilter.GaussianBlur(3))
     out = Image.new("RGBA", size, (0, 0, 0, 0))
     out.putalpha(alpha)
     return out
 
 
-def preview(style, color=(255, 255, 255), size=96, bg=(28, 28, 32)):
+def preview(style, color=(255, 255, 255), size=96, bg=None):
     """Vignette d'un style : heure + minute à 10:08 sur un petit cadran."""
     big = 480
+    if bg is None:
+        bg = (222, 218, 208) if style.startswith("img:") else (28, 28, 32)   # fond clair : aiguilles noires visibles
     face = Image.new("RGBA", (big, big), bg + (255,))
     d = ImageDraw.Draw(face)
     for i in range(12):
@@ -142,8 +241,9 @@ def preview(style, color=(255, 255, 255), size=96, bg=(28, 28, 32)):
         r1, r2 = 225, 200 if i % 3 == 0 else 212
         d.line([(240 + r1 * math.sin(a), 240 - r1 * math.cos(a)), (240 + r2 * math.sin(a), 240 - r2 * math.cos(a))],
                fill=(120, 120, 130, 255), width=6 if i % 3 == 0 else 3)
-    for role, ang, w in (("heure", 304, 44), ("minute", 48, 44)):
-        hand = make_hand(style, (w, 480), (w // 2, 240), color, role)
+    w = 110 if style.startswith("img:") else 44
+    for role, ang in (("heure", 304), ("minute", 48)):
+        hand = make_hand(style, (w, 480), (w // 2, 240), None if style.startswith("img:") else color, role)
         layer = Image.new("RGBA", face.size, (0, 0, 0, 0))
         layer.alpha_composite(hand, (240 - w // 2, 0))
         face.alpha_composite(layer.rotate(-ang, center=(240, 240), resample=Image.Resampling.BICUBIC))

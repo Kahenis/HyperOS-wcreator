@@ -12,8 +12,9 @@ son propre compilateur (`src/xiaomi/`, format documenté dans `src/xiaomi/FORMAT
    fichiers » ; un dossier ordinaire marche aussi), le dossier d'envoi (Download du téléphone) et le dossier de
    mes créations. Les chemins sont mémorisés.
 2. **Mes cadrans** : les cadrans du téléphone s'affichent avec leur miniature ; un clic ouvre l'éditeur.
-3. **Mode simple** : palettes express, nom, fond (teinte, 27 cadrans complets de la bibliothèque, 14 fonds
-   générés, photo), 8 styles d'aiguilles,
+3. **Mode simple** : palettes express, nom, fond (teinte, 25 cadrans complets de la bibliothèque, 14 fonds
+   générés, photo), 8 styles d'aiguilles dessinés et 64 aiguilles en images (heures/minutes et trotteuse au choix, taille réglable de
+   50 à 130 %),
    36 polices libres pour les chiffres, couleur du décor ; aperçu en direct (à 10:08 ou à l'heure réelle).
 4. **Envoyer à la montre** : compilation, nouvel identifiant, miniature régénérée, nom dans les 33 langues ;
    le fichier est déposé dans Download, à installer avec Gadgetbridge.
@@ -24,8 +25,17 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.4.2
+- Bibliothèque de **64 aiguilles en images** (`src/studio/assets/aiguilles/`, pointe en haut, pivot dans
+  `catalogue.json`), utilisables pour les heures/minutes et pour la trotteuse ; teinte facultative.
+- **Taille réglable** des aiguilles des heures, des minutes et de la trotteuse (50 à 130 %), y compris pour les
+  aiguilles d'origine.
+- Si une aiguille est plus large que l'image d'origine, l'image est **élargie** et le pivot (données de
+  l'aiguille, dispositions et groupes de tous les thèmes) est recalé, au lieu de rapetisser l'aiguille.
+- Cadrans 11 et 17 de la bibliothèque retirés (aiguilles dessinées dans l'image).
+
 ### v0.4.1
-- Bibliothèque de **27 cadrans complets** (`src/studio/assets/cadrans/`) : mode de fond « Cadran de la
+- Bibliothèque de **27 cadrans complets** (25 depuis la v0.4.2) (`src/studio/assets/cadrans/`) : mode de fond « Cadran de la
   bibliothèque ». On peut ajouter ses propres images dans `Mes créations/Bibliothèque/Cadrans`
   (bouton « Ajouter mes propres cadrans… »).
 
