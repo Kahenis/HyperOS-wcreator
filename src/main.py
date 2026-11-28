@@ -2034,7 +2034,16 @@ class WatchfaceEditor(QMainWindow):
             success([f"Error: {message}"])
             return
 
-        process.readyReadStandardOutput.connect(lambda: output.append(bytearray(process.readAll()).decode('utf-8', 'backslashreplace')))
+        def decodeOutput(raw):
+            # HyperOS-wcreator : le compilateur écrit dans la page de code OEM de la
+            # console Windows (cp850 en français) et non en UTF-8.
+            raw = bytes(raw)
+            try:
+                return raw.decode("utf-8")
+            except UnicodeDecodeError:
+                return raw.decode("cp850", "replace")
+
+        process.readyReadStandardOutput.connect(lambda: output.append(decodeOutput(process.readAll())))
         process.finished.connect(lambda: success(output))
 
     def decompileProject(self):
