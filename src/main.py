@@ -77,7 +77,7 @@ workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v0.3.1'
+programVersion = 'v0.3.2'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -291,7 +291,8 @@ class WatchfaceEditor(QMainWindow):
     def showFaceReport(self, facePath, project):
         try:
             expected = WatchData().previewSizes.get(project.getDeviceType())
-            report = check_face(facePath, expected_id=project.getId(), expected_preview=expected)
+            quality = QSettings("HyperOS-wcreator", "Settings").value("PreviewQuality", "equilibree")
+            report = check_face(facePath, expected_id=project.getId(), expected_preview=expected, quality=quality)
             heavy = None
             if isinstance(project, FprjProject) and project.getImageFolder():
                 heavy = heaviest_images(project.getImageFolder())

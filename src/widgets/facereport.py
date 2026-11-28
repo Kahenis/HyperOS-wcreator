@@ -60,7 +60,7 @@ class FaceReportDialog(QDialog):
         w, h = report.preview_size
         lines = [
             f"<b>Nom :</b> {report.name or '—'}",
-            f"<b>Identifiant :</b> {report.face_id} {ok(report.face_id.isdigit() and len(report.face_id) == 9)}",
+            f"<b>Identifiant :</b> {report.face_id} {ok(report.face_id.isdigit() and 1 <= len(report.face_id) <= 12)}",
             f"<b>Miniature :</b> {w}×{h}, {format_size(report.preview_bytes)}"
             + (f" (qualité {quality_label})" if quality_label else ""),
             f"<b>Taille totale :</b> {format_size(report.size)}",

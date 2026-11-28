@@ -40,6 +40,10 @@ L'assistant est aussi accessible depuis l'écran d'accueil et depuis *Fichier �
 - **Correction de l'erreur « NullReferenceException » à la compilation** des cadrans numériques. Le compilateur lit la source d'une liste d'images (jour de la semaine…) dans l'attribut `Index_Src`, alors que l'assistant et le modèle hérité de Mi Create écrivaient `Value_Src`. Les projets existants sont réparés automatiquement à la compilation.
 - Messages d'erreur du compilateur affichés avec les bons accents (page de code OEM).
 
+### v0.3.2
+- Rapport : la miniature n'est signalée qu'au-delà de **200 Ko** (les cadrans officiels Xiaomi sont vers 170 Ko), au lieu de « plus d'un tiers du fichier », qui donnait de fausses alertes sur les cadrans légers. Le conseil affiché dépend de la qualité choisie.
+- Rapport : identifiants acceptés jusqu'à 12 chiffres (format des cadrans officiels Xiaomi).
+
 
 ## Installation (Windows, sans Python)
 

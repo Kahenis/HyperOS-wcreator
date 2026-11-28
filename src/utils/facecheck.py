@@ -19,6 +19,10 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 FACE_MAGIC = b"\x5a\xa5"
+
+# Au-delà de ce poids, la miniature est signalée. Les cadrans officiels Xiaomi
+# pour la Watch S5 ont des miniatures d'environ 160 à 170 Ko.
+PREVIEW_WARN_BYTES = 200 * 1024
 PREVIEW_RLE_MAGIC = b"\xe0\x21\xa5\x5a"
 
 # Qualité de la miniature : (filtre médian, nombre de couleurs) ; None = intacte
@@ -105,7 +109,7 @@ def decode_preview(data: bytes, offset: int):
     return Image.frombytes("RGBA", (w, h), bytes(px), "raw", "BGRA"), w, h, length
 
 
-def check_face(path: str, expected_id: str = None, expected_preview=None) -> FaceReport:
+def check_face(path: str, expected_id: str = None, expected_preview=None, quality: str = None) -> FaceReport:
     r = FaceReport(path=path)
     try:
         with open(path, "rb") as f:
@@ -124,9 +128,11 @@ def check_face(path: str, expected_id: str = None, expected_preview=None) -> Fac
     r.face_id = data[0x28:0x38].split(b"\0")[0].decode("ascii", "replace")
     r.name = data[0x68:0xA8].split(b"\0")[0].decode("utf-8", "replace")
 
-    if not (r.face_id.isdigit() and len(r.face_id) == 9):
+    # Gadgetbridge exige un identifiant entièrement numérique ; nos projets en
+    # utilisent 9 chiffres, les cadrans officiels Xiaomi 12.
+    if not (r.face_id.isdigit() and 1 <= len(r.face_id) <= 12):
         r.ok = False
-        r.errors.append(f"Identifiant invalide « {r.face_id} » (9 chiffres attendus).")
+        r.errors.append(f"Identifiant invalide « {r.face_id} » (uniquement des chiffres, 12 au maximum).")
     elif r.face_id == "167210065":
         r.warnings.append("Identifiant par défaut de Mi Create : il risque d'entrer en conflit avec d'autres cadrans.")
     if expected_id and r.face_id != expected_id:
@@ -144,9 +150,16 @@ def check_face(path: str, expected_id: str = None, expected_preview=None) -> Fac
     except Exception as e:  # noqa: BLE001
         r.warnings.append(f"Miniature illisible : {e}")
 
-    if r.preview_bytes and r.size and r.preview_bytes / r.size > 0.35:
-        r.warnings.append("La miniature représente plus d'un tiers du fichier : "
-                          "choisissez la qualité « Équilibrée » ou « Légère » pour l'alléger.")
+    if r.preview_bytes > PREVIEW_WARN_BYTES:
+        msg = (f"Miniature lourde ({format_size(r.preview_bytes)}, contre environ 170 Ko "
+               "pour les cadrans officiels Xiaomi)")
+        if quality == "maximale":
+            msg += " : choisissez la qualité « Équilibrée » dans le menu Fichier pour l'alléger."
+        elif quality == "equilibree":
+            msg += " : la qualité « Légère » l'allégerait encore, au prix de couleurs réduites."
+        else:
+            msg += " : c'est souvent dû à une photo ou à des dégradés en fond."
+        r.warnings.append(msg)
     return r
 
 
