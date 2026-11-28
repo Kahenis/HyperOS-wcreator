@@ -25,6 +25,11 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.4.3
+- Sélecteur de dossier maison (`studio/shellbrowser.py`) : la fenêtre « Rechercher un dossier » de Windows
+  refusait les dossiers du téléphone (« Le dossier ne peut pas être utilisé »). Le nouveau sélecteur parcourt
+  Ce PC › téléphone › … avec les objets de l'Explorateur.
+
 ### v0.4.2
 - Bibliothèque de **64 aiguilles en images** (`src/studio/assets/aiguilles/`, pointe en haut, pivot dans
   `catalogue.json`), utilisables pour les heures/minutes et pour la trotteuse ; teinte facultative.

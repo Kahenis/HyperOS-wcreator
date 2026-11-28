@@ -96,12 +96,16 @@ class SettingsDialog(QDialog):
 
     def browse(self, key, line):
         if key != "creations_dir" and phone.IS_WINDOWS:
+            from studio import shellbrowser
+            title = "Dossier des cadrans du téléphone" if key == "phone_dir" else "Dossier d'envoi (Download)"
+            hint = ("Ouvrez Ce PC › votre téléphone › Mémoire de stockage interne › Android › data › "
+                    "com.xiaomi.wearable › files › WatchFace, puis choisissez WatchFace."
+                    if key == "phone_dir" else
+                    "Ouvrez Ce PC › votre téléphone › Mémoire de stockage interne, puis choisissez Download.")
             try:
-                got = phone.browse_shell_folder(
-                    "Choisissez le dossier des cadrans du téléphone" if key == "phone_dir"
-                    else "Choisissez le dossier Download du téléphone", int(self.winId()))
+                got = shellbrowser.choose(phone._shell(), title, hint, self)
             except Exception as e:  # noqa: BLE001
-                QMessageBox.warning(self, "Paramètres", f"Impossible d'ouvrir l'explorateur : {e}")
+                QMessageBox.warning(self, "Paramètres", f"Impossible de parcourir les dossiers : {e}")
                 return
             if not got:
                 return
