@@ -25,6 +25,12 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.4.5
+- Lecture du téléphone réécrite avec les éléments Shell (IShellItem) : énumération et lecture directe des
+  fichiers par flux, sans le copier-coller de l'Explorateur (qui ne fonctionnait pas en tâche de fond).
+- Envoi vers Download par IFileOperation (copie synchrone, vérifiée).
+- Journal de lecture `lecture.log` (dans %APPDATA%\HyperOS-wcreator) indiqué en cas d'échec.
+
 ### v0.4.4
 - Sélecteur et lecture du téléphone : la mémoire interne d'un téléphone MTP n'est pas marquée « dossier » par
   l'Explorateur ; on tente désormais d'ouvrir tout élément qui n'est pas un fichier. Message explicite quand un

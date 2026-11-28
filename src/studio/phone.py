@@ -127,61 +127,120 @@ def _wait_file(path, size=None, timeout=120):
 
 
 def _scan_shell(path, progress, cancelled):
-    shell = _shell()
-    root = shell.NameSpace(path)
-    if root is None:
+    """
+    Lecture du téléphone avec les éléments Shell (IShellItem) : énumération
+    des dossiers et lecture directe des fichiers par flux, sans copier-coller
+    de l'Explorateur (qui ne fonctionne pas hors du fil principal).
+    Un journal de ce qui a été vu est écrit dans lecture.log.
+    """
+    import pythoncom
+    from win32com.shell import shell, shellcon
+    pythoncom.CoInitialize()
+    log = []
+    stats = {"dossiers": 0, "fichiers": 0}
+    try:
+        root = shell.SHCreateItemFromParsingName(path, None, shell.IID_IShellItem)
+    except Exception as e:  # noqa: BLE001
         raise PhoneError("Le dossier du téléphone est introuvable. Vérifiez que le téléphone est branché, "
-                         "déverrouillé et en mode « Transfert de fichiers ».")
+                         f"déverrouillé et en mode « Transfert de fichiers ». ({e})")
+
+    def names(item):
+        out = []
+        for sigdn in (shellcon.SIGDN_NORMALDISPLAY, shellcon.SIGDN_PARENTRELATIVEEDITING,
+                      getattr(shellcon, "SIGDN_PARENTRELATIVE", 0x80080001)):
+            try:
+                n = str(item.GetDisplayName(sigdn))
+            except Exception:  # noqa: BLE001
+                continue
+            if n and n not in out:
+                out.append(n)
+        return out or ["?"]
+
+    def children(item):
+        enum = item.BindToHandler(None, shell.BHID_EnumItems, shell.IID_IEnumShellItems)
+        while True:
+            got = enum.Next(64)
+            if not got:
+                break
+            yield from got
+
     found = []
 
-    def walk(folder, rel, depth):
+    def walk(item, rel, depth):
         if cancelled():
             return
-        for item in folder.Items():
+        stats["dossiers"] += 1
+        try:
+            kids = list(children(item))
+        except Exception as e:  # noqa: BLE001
+            log.append(f"{'/'.join(rel) or '(racine)'} : illisible ({e})")
+            return
+        for child in kids:
             if cancelled():
                 return
-            name = _item_name(item)
-            if name.lower() in ("resource.bin", "resource"):
-                found.append((item, folder, rel))
-                continue
-            if depth < MAX_DEPTH and not name.startswith("."):
-                sub = subfolder(item)
-                if sub is not None:
-                    progress(f"Recherche… {'/'.join(rel + [name])}")
-                    walk(sub, rel + [name], depth + 1)
+            ns = names(child)
+            try:
+                attrs = child.GetAttributes(shellcon.SFGAO_FOLDER | shellcon.SFGAO_STREAM)
+            except Exception:  # noqa: BLE001
+                attrs = 0
+            is_folder = bool(attrs & shellcon.SFGAO_FOLDER) and not ns[0].lower().endswith((".zip", ".7z", ".rar"))
+            log.append(f"{'  ' * depth}{'[D] ' if is_folder else ''}{' | '.join(ns)}")
+            if not is_folder:
+                stats["fichiers"] += 1
+                if any(n.lower() in ("resource.bin", "resource") for n in ns):
+                    found.append((child, rel))
+            elif depth < MAX_DEPTH and not ns[0].startswith("."):
+                progress(f"Recherche… {'/'.join(rel + [ns[0]])}")
+                walk(child, rel + [ns[0]], depth + 1)
 
     walk(root, [], 0)
-    index_path = os.path.join(cache_dir(), "index.json")
-    try:
-        with open(index_path, encoding="utf-8") as f:
-            index = json.load(f)
-    except Exception:
-        index = {}
     out = []
-    for n, (item, folder, rel) in enumerate(found, 1):
+    for n, (item, rel) in enumerate(found, 1):
         if cancelled():
             break
+        progress(f"Lecture du cadran {n}/{len(found)}…")
         key = "/".join(rel) or "racine"
         dest_dir = os.path.join(cache_dir(), hashlib.sha1(f"{path}|{key}".encode()).hexdigest()[:16])
         dest = os.path.join(dest_dir, "resource.bin")
-        size = int(item.Size or 0)
-        stamp = f"{item.ModifyDate}|{size}"
-        if not (index.get(dest) == stamp and os.path.exists(dest) and os.path.getsize(dest) == size):
-            progress(f"Copie du cadran {n}/{len(found)}…")
-            os.makedirs(dest_dir, exist_ok=True)
-            if os.path.exists(dest):
-                os.remove(dest)
-            shell.NameSpace(dest_dir).CopyHere(item, COPY_FLAGS)
-            got = os.path.join(dest_dir, _item_name(item))
-            if not _wait_file(got, size):
-                continue
-            if got != dest:
-                os.replace(got, dest)
-            index[dest] = stamp
+        try:
+            stream = item.BindToHandler(None, shell.BHID_Stream, pythoncom.IID_IStream)
+            chunks = []
+            while True:
+                part = stream.Read(1 << 20)
+                if not part:
+                    break
+                chunks.append(bytes(part))
+            data = b"".join(chunks)
+        except Exception as e:  # noqa: BLE001
+            log.append(f"!! lecture impossible de {key}/resource.bin : {e}")
+            continue
+        if len(data) < 64 or data[:4] != b"\x5a\xa5\x34\x12":
+            log.append(f"!! {key}/resource.bin ignoré (pas un cadran, {len(data)} octets)")
+            continue
+        os.makedirs(dest_dir, exist_ok=True)
+        with open(dest, "wb") as f:
+            f.write(data)
         out.append((dest, key))
-    with open(index_path, "w", encoding="utf-8") as f:
-        json.dump(index, f)
+    _write_log(path, log, stats, len(found), len(out))
+    if not out:
+        raise PhoneError(f"Aucun cadran trouvé ({stats['dossiers']} dossier(s) et {stats['fichiers']} fichier(s) "
+                         f"parcourus). Détail dans {log_path()}")
     return out
+
+
+def log_path():
+    from studio.paths import config_dir
+    return os.path.join(config_dir(), "lecture.log")
+
+
+def _write_log(path, log, stats, found, read):
+    try:
+        with open(log_path(), "w", encoding="utf-8") as f:
+            f.write(f"Dossier : {path}\n{stats['dossiers']} dossier(s), {stats['fichiers']} fichier(s), "
+                    f"{found} resource.bin trouvé(s), {read} lu(s)\n\n")
+            f.write("\n".join(log[:5000]))
+    except OSError:
+        pass
 
 
 # ------------------------------------------------------------- dossier ordinaire
@@ -222,20 +281,21 @@ def send(local_file, dest):
     if os.path.isdir(dest):
         shutil.copyfile(local_file, os.path.join(dest, name))
         return
-    shell = _shell()
-    folder = shell.NameSpace(dest)
-    if folder is None:
+    import pythoncom
+    from win32com.shell import shell, shellcon
+    pythoncom.CoInitialize()
+    try:
+        dst = shell.SHCreateItemFromParsingName(dest, None, shell.IID_IShellItem)
+    except Exception as e:  # noqa: BLE001
         raise PhoneError("Le dossier d'envoi du téléphone est introuvable. Vérifiez que le téléphone est "
-                         "branché, déverrouillé et en mode « Transfert de fichiers ».")
-    size = os.path.getsize(local_file)
-    folder.CopyHere(os.path.abspath(local_file), COPY_FLAGS)
-    t0 = time.time()
-    while time.time() - t0 < 120:                    # la copie Shell est asynchrone
-        for item in folder.Items():
-            if _item_name(item) == name and int(item.Size or 0) == size:
-                return
-        time.sleep(0.5)
-    raise PhoneError("La copie vers le téléphone n'a pas pu être vérifiée (délai dépassé).")
+                         f"branché, déverrouillé et en mode « Transfert de fichiers ». ({e})")
+    src = shell.SHCreateItemFromParsingName(os.path.abspath(local_file), None, shell.IID_IShellItem)
+    op = pythoncom.CoCreateInstance(shell.CLSID_FileOperation, None, pythoncom.CLSCTX_ALL, shell.IID_IFileOperation)
+    op.SetOperationFlags(shellcon.FOF_NOCONFIRMATION | shellcon.FOF_SILENT | shellcon.FOF_NOERRORUI)
+    op.CopyItem(src, dst, name, None)
+    op.PerformOperations()
+    if op.GetAnyOperationsAborted():
+        raise PhoneError("La copie vers le téléphone a été interrompue.")
 
 
 def clear_cache():
