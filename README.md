@@ -2,18 +2,33 @@
 
 Éditeur de cadrans pour montres Xiaomi sous HyperOS, avec la **Xiaomi Watch S5** comme cible principale.
 
-Projet privé, basé sur [Mi Create](https://github.com/ooflet/Mi-Create) (ooflet, GPL-3.0). La compilation est assurée par le compilateur [EasyFace](https://github.com/m0tral/EasyFace) (m0tral).
+Projet **privé**, à usage personnel. Depuis la v0.4.0, l'application ne crée plus de cadrans de zéro : elle
+**modifie les cadrans officiels** installés sur le téléphone et les recompile au **format officiel Xiaomi** avec
+son propre compilateur (`src/xiaomi/`, format documenté dans `src/xiaomi/FORMAT.md`).
 
-## Modes
+## Utilisation
 
-Au démarrage, l'application propose deux modes (choix mémorisable, réinitialisable dans le menu Fichier) :
+1. **Paramètres** : indiquer le dossier des cadrans du téléphone (téléphone branché en USB, mode « Transfert de
+   fichiers » ; un dossier ordinaire marche aussi), le dossier d'envoi (Download du téléphone) et le dossier de
+   mes créations. Les chemins sont mémorisés.
+2. **Mes cadrans** : les cadrans du téléphone s'affichent avec leur miniature ; un clic ouvre l'éditeur.
+3. **Mode simple** : palettes express, nom, fond (teinte, 14 fonds générés, photo), 8 styles d'aiguilles,
+   36 polices libres pour les chiffres, couleur du décor ; aperçu en direct (à 10:08 ou à l'heure réelle).
+4. **Envoyer à la montre** : compilation, nouvel identifiant, miniature régénérée, nom dans les 33 langues ;
+   le fichier est déposé dans Download, à installer avec Gadgetbridge.
 
-- **Mode simplifié** : un assistant en 5 étapes génère un cadran complet, avec aperçu en direct. Les étapes : nom et montre, fond (couleur ou image recadrée automatiquement, graduations), heure (numérique avec jour et date, ou analogique avec trotteuse ; couleurs, police, graisse), jusqu'à 4 données (pas, cœur, batterie, calories, SpO2, stress, sommeil, météo…), puis création et compilation. Le projet s'ouvre ensuite dans l'éditeur pour d'éventuels ajustements.
-- **Mode expert** : l'éditeur complet hérité de Mi Create.
-
-L'assistant est aussi accessible depuis l'écran d'accueil et depuis *Fichier › Nouveau cadran avec l'assistant…*.
+Le code de l'application est dans `src/studio/` (point d'entrée `src/wcreator.py`). Les polices sont sous licence
+SIL OFL (`src/studio/assets/fonts/licences/`). L'ancienne application issue de Mi Create (`src/main.py`) reste dans
+le dépôt mais n'est plus compilée.
 
 ## Historique
+
+### v0.4.0 — nouvelle application
+- Lecture des cadrans du téléphone (USB/MTP via l'Explorateur, avec cache local) ou d'un dossier ordinaire.
+- Éditeur simple avec aperçu en direct, bibliothèques d'aiguilles, de polices, de fonds et de palettes.
+- Compilateur maison au format officiel : images et listes d'images réencodées (RLE LVGL), miniatures
+  régénérées, nom traduit, identifiant `99xxxxxxxxxx` propre à chaque création.
+- Créations enregistrées avec leur projet : on peut les rouvrir et les retoucher sans perte.
 
 ### Étape 1
 

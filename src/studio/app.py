@@ -1,0 +1,753 @@
+"""
+HyperOS-wcreator - application principale (mode simple).
+
+Écran « Mes cadrans » : les cadrans officiels lus sur le téléphone et mes
+créations, en miniatures. Un clic ouvre l'éditeur : aperçu en direct à gauche,
+réglages simples à droite (palettes, fond, aiguilles, chiffres, décor, nom),
+puis « Envoyer à la montre » compile au format Xiaomi et dépose le fichier dans
+le dossier Download du téléphone, prêt pour Gadgetbridge.
+"""
+
+import datetime
+import os
+import shutil
+import sys
+import traceback
+
+from PyQt6.QtCore import QSize, Qt, QThreadPool, QTimer, QUrl
+from PyQt6.QtGui import QDesktopServices, QIcon
+from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+                             QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView,
+                             QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog,
+                             QPushButton, QRadioButton, QScrollArea, QSlider, QStackedWidget, QTabWidget,
+                             QVBoxLayout, QWidget)
+
+from studio import VERSION, phone
+from studio import project as pj
+from studio.config import Config
+from studio.library import backgrounds as bgl
+from studio.library import fonts as fntl
+from studio.library import hands as hndl
+from studio.paths import asset, config_dir
+from studio.widgets import STYLE, ColorRow, Gallery, Section, Task, to_pixmap
+
+POOL = QThreadPool.globalInstance()
+
+
+def run_task(owner, fn, done, failed=None, progress=None):
+    task = Task(fn)
+    owner._tasks = getattr(owner, "_tasks", []) + [task]
+    task.signals.done.connect(done)
+    task.signals.failed.connect(failed or (lambda msg: QMessageBox.warning(owner, "HyperOS-wcreator", msg)))
+    if progress:
+        task.signals.progress.connect(progress)
+    POOL.start(task)
+    return task
+
+
+# =====================================================================  paramètres
+
+class SettingsDialog(QDialog):
+    def __init__(self, cfg, parent=None):
+        super().__init__(parent)
+        self.cfg = cfg
+        self.setWindowTitle("Paramètres")
+        self.setMinimumWidth(720)
+        lay = QVBoxLayout(self)
+        form = QFormLayout()
+        lay.addLayout(form)
+        self.fields = {}
+        rows = [
+            ("phone_dir", "Dossier des cadrans du téléphone",
+             "Le dossier qui contient les sous-dossiers des cadrans installés (nommés par un numéro, "
+             "par exemple 120917418637). Téléphone branché en USB, déverrouillé, en mode « Transfert de fichiers »."),
+            ("send_dir", "Dossier d'envoi (Download du téléphone)",
+             "Les cadrans terminés y sont déposés ; installez-les ensuite depuis Gadgetbridge."),
+            ("creations_dir", "Dossier de mes créations",
+             "Vos cadrans modifiés (.face) et leurs projets, sur ce PC."),
+        ]
+        for key, label, hint in rows:
+            line = QLineEdit(cfg.get(key + "_label") or cfg.get(key) or "")
+            line.setReadOnly(True)
+            line.setPlaceholderText("Non défini")
+            btn = QPushButton("Parcourir…")
+            btn.clicked.connect(lambda _=False, k=key, l=line: self.browse(k, l))
+            row = QHBoxLayout()
+            row.addWidget(line, 1)
+            row.addWidget(btn)
+            box = QVBoxLayout()
+            box.addLayout(row)
+            h = QLabel(hint)
+            h.setObjectName("hint")
+            h.setWordWrap(True)
+            box.addWidget(h)
+            form.addRow(QLabel(f"<b>{label}</b>"), box)
+            self.fields[key] = line
+        cache = QPushButton("Vider le cache des cadrans copiés")
+        cache.clicked.connect(self.clear_cache)
+        lay.addWidget(cache, 0, Qt.AlignmentFlag.AlignLeft)
+        about = QLabel(f"HyperOS-wcreator {VERSION} — usage personnel. Polices sous licence SIL OFL "
+                       "(voir le dossier des licences).")
+        about.setObjectName("hint")
+        lay.addWidget(about)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        bb.rejected.connect(self.accept)
+        lay.addWidget(bb)
+
+    def browse(self, key, line):
+        if key != "creations_dir" and phone.IS_WINDOWS:
+            try:
+                got = phone.browse_shell_folder(
+                    "Choisissez le dossier des cadrans du téléphone" if key == "phone_dir"
+                    else "Choisissez le dossier Download du téléphone", int(self.winId()))
+            except Exception as e:  # noqa: BLE001
+                QMessageBox.warning(self, "Paramètres", f"Impossible d'ouvrir l'explorateur : {e}")
+                return
+            if not got:
+                return
+            path, label = got
+        else:
+            path = QFileDialog.getExistingDirectory(self, "Choisir un dossier", self.cfg.get(key) or "")
+            if not path:
+                return
+            label = path
+        self.cfg[key] = path
+        self.cfg[key + "_label"] = label
+        self.cfg.save()
+        line.setText(label)
+
+    def clear_cache(self):
+        phone.clear_cache()
+        QMessageBox.information(self, "Paramètres", "Cache vidé : les cadrans seront recopiés à la prochaine lecture.")
+
+
+# =====================================================================  accueil
+
+class FaceGrid(QListWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setViewMode(QListView.ViewMode.IconMode)
+        self.setIconSize(QSize(150, 150))
+        self.setGridSize(QSize(190, 200))
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setMovement(QListView.Movement.Static)
+        self.setWordWrap(True)
+        self.setSpacing(8)
+
+    def add_face(self, path, name, face_id, img, extra=""):
+        it = QListWidgetItem(name)
+        if img is not None:
+            it.setIcon(QIcon(to_pixmap(bgl.circle_preview(img, 150))))
+        it.setData(Qt.ItemDataRole.UserRole, path)
+        it.setToolTip(f"{name}\nIdentifiant : {face_id}{extra}")
+        self.addItem(it)
+
+
+class HomePage(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        lay = QVBoxLayout(self)
+        top = QHBoxLayout()
+        title = QLabel("Mes cadrans")
+        title.setObjectName("title")
+        top.addWidget(title)
+        top.addStretch(1)
+        self.refresh_btn = QPushButton("Lire le téléphone")
+        self.refresh_btn.clicked.connect(self.scan_phone)
+        open_btn = QPushButton("Ouvrir un fichier…")
+        open_btn.clicked.connect(self.open_file)
+        settings_btn = QPushButton("Paramètres")
+        settings_btn.clicked.connect(self.win.open_settings)
+        for b in (self.refresh_btn, open_btn, settings_btn):
+            top.addWidget(b)
+        lay.addLayout(top)
+        self.status = QLabel()
+        self.status.setObjectName("hint")
+        lay.addWidget(self.status)
+        self.tabs = QTabWidget()
+        self.phone_grid = FaceGrid()
+        self.mine_grid = FaceGrid()
+        self.tabs.addTab(self.phone_grid, "Sur le téléphone")
+        self.tabs.addTab(self.mine_grid, "Mes créations")
+        lay.addWidget(self.tabs, 1)
+        for g in (self.phone_grid, self.mine_grid):
+            g.itemActivated.connect(lambda it: self.win.open_face(it.data(Qt.ItemDataRole.UserRole)))
+            g.itemClicked.connect(lambda it: self.win.open_face(it.data(Qt.ItemDataRole.UserRole)))
+        self.mine_grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.mine_grid.customContextMenuRequested.connect(self.mine_menu)
+        self.scan_task = None
+
+    # ------------------------------------------------------------ lecture
+
+    @staticmethod
+    def _thumbs(paths, progress, cancelled):
+        out = []
+        for path, where in paths:
+            if cancelled():
+                break
+            try:
+                with open(path, "rb") as f:
+                    img, name, fid = pj.thumbnail(f.read())
+                out.append((path, name, fid, img, where))
+            except Exception:  # noqa: BLE001 - fichier illisible : ignoré
+                continue
+        return out
+
+    def scan_phone(self):
+        cfg = self.win.cfg
+        if not cfg.get("phone_dir"):
+            self.status.setText("Choisissez d'abord le dossier des cadrans du téléphone dans les Paramètres.")
+            return
+        if self.scan_task:
+            self.scan_task.cancel = True
+        self.refresh_btn.setEnabled(False)
+        self.status.setText("Lecture du téléphone…")
+
+        def work(progress, cancelled):
+            found = phone.scan(cfg["phone_dir"], progress, cancelled)
+            return self._thumbs(found, progress, cancelled)
+
+        def done(items):
+            self.refresh_btn.setEnabled(True)
+            self.phone_grid.clear()
+            for path, name, fid, img, where in sorted(items, key=lambda t: t[1].lower()):
+                self.phone_grid.add_face(path, name, fid, img, f"\nSur le téléphone : {where}")
+            self.status.setText(f"{len(items)} cadran(s) trouvé(s) sur le téléphone." if items else
+                                "Aucun cadran trouvé : vérifiez le dossier choisi dans les Paramètres.")
+
+        def failed(msg):
+            self.refresh_btn.setEnabled(True)
+            self.status.setText(msg)
+
+        self.scan_task = run_task(self, work, done, failed, self.status.setText)
+
+    def load_creations(self):
+        d = self.win.cfg["creations_dir"]
+        files = []
+        if os.path.isdir(d):
+            files = [(os.path.join(d, f), "") for f in sorted(os.listdir(d)) if f.lower().endswith(".face")]
+
+        def done(items):
+            self.mine_grid.clear()
+            for path, name, fid, img, _ in items:
+                self.mine_grid.add_face(path, name, fid, img, f"\n{os.path.basename(path)}")
+
+        run_task(self, lambda p, c: self._thumbs(files, p, c), done)
+
+    def open_file(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Ouvrir un cadran", "",
+                                              "Cadrans Xiaomi (*.face *.bin);;Tous les fichiers (*)")
+        if path:
+            self.win.open_face(path)
+
+    def mine_menu(self, pos):
+        it = self.mine_grid.itemAt(pos)
+        if it is None:
+            return
+        path = it.data(Qt.ItemDataRole.UserRole)
+        m = QMenu(self)
+        m.addAction("Modifier", lambda: self.win.open_face(path))
+        m.addAction("Envoyer à la montre", lambda: self.win.send_file(path))
+        m.addAction("Afficher dans l'Explorateur",
+                    lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path))))
+        m.addSeparator()
+        m.addAction("Supprimer", lambda: self.delete(path))
+        m.exec(self.mine_grid.mapToGlobal(pos))
+
+    def delete(self, path):
+        if QMessageBox.question(self, "Supprimer", f"Supprimer « {os.path.basename(path)} » de mes créations ?") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            with open(path, "rb") as f:
+                fid = f.read(0x48)[0x28:0x48].split(b"\0")[0].decode("ascii", "replace")
+            os.remove(path)
+            shutil.rmtree(pj.project_dir(self.win.cfg["creations_dir"], fid), ignore_errors=True)
+        except OSError as e:
+            QMessageBox.warning(self, "Supprimer", str(e))
+        self.load_creations()
+
+
+# =====================================================================  éditeur
+
+class EditorPage(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.project = None
+        self._loading = False
+        root = QVBoxLayout(self)
+        top = QHBoxLayout()
+        back = QPushButton("← Mes cadrans")
+        back.clicked.connect(self.win.go_home)
+        top.addWidget(back)
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        top.addWidget(self.title, 1)
+        root.addLayout(top)
+
+        body = QHBoxLayout()
+        root.addLayout(body, 1)
+        # ---- colonne aperçu
+        left = QVBoxLayout()
+        self.preview = QLabel()
+        self.preview.setFixedSize(420, 420)
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        left.addWidget(self.preview)
+        row = QHBoxLayout()
+        self.theme_box = QComboBox()
+        self.theme_box.currentIndexChanged.connect(lambda _: self.refresh(now=True))
+        row.addWidget(self.theme_box, 1)
+        self.live = QCheckBox("Heure réelle")
+        self.live.toggled.connect(self.toggle_live)
+        row.addWidget(self.live)
+        left.addLayout(row)
+        self.info = QLabel()
+        self.info.setObjectName("hint")
+        self.info.setWordWrap(True)
+        left.addWidget(self.info)
+        left.addStretch(1)
+        body.addLayout(left)
+
+        # ---- colonne réglages
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        panel = QWidget()
+        self.panel = QVBoxLayout(panel)
+        scroll.setWidget(panel)
+        body.addWidget(scroll, 1)
+        self._build_sections()
+
+        bottom = QHBoxLayout()
+        self.reset_btn = QPushButton("Tout remettre d'origine")
+        self.reset_btn.clicked.connect(self.reset)
+        bottom.addWidget(self.reset_btn)
+        bottom.addStretch(1)
+        save = QPushButton("Enregistrer dans mes créations")
+        save.clicked.connect(lambda: self.save(send=False))
+        bottom.addWidget(save)
+        send = QPushButton("Envoyer à la montre")
+        send.setObjectName("primary")
+        send.clicked.connect(lambda: self.save(send=True))
+        bottom.addWidget(send)
+        root.addLayout(bottom)
+
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self._render)
+        self.clock = QTimer(self)
+        self.clock.timeout.connect(self._render)
+
+    # ------------------------------------------------------------ sections
+
+    def _build_sections(self):
+        P = self.panel
+        # palettes
+        s = Section("Palettes express", "Un clic recolore tout le cadran ; affinez ensuite ci-dessous.")
+        grid = QGridLayout()
+        for i, (name, cols) in enumerate(bgl.PALETTES.items()):
+            b = QPushButton(name)
+            a, d, h_ = (bgl.hex_color(c) for c in cols[:3])
+            b.setStyleSheet(f"QPushButton{{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {a},stop:1 {d});"
+                            f"color:{h_};font-weight:600;border:1px solid #444;border-radius:8px;padding:8px}}")
+            b.clicked.connect(lambda _=False, n=name: self.palette(n))
+            grid.addWidget(b, i // 4, i % 4)
+        w = QWidget()
+        w.setLayout(grid)
+        s.add(w)
+        P.addWidget(s)
+
+        # nom
+        s = Section("Nom du cadran", "Affiché dans la liste des cadrans de la montre (toutes les langues).")
+        self.name_edit = QLineEdit()
+        self.name_edit.setMaxLength(40)
+        self.name_edit.textChanged.connect(self._name_changed)
+        s.add(self.name_edit)
+        P.addWidget(s)
+
+        # fond
+        self.sec_bg = Section("Fond")
+        modes = QHBoxLayout()
+        self.bg_modes = QButtonGroup(self)
+        for key, label in (("origine", "D'origine"), ("teinte", "Teinter"), ("genere", "Fond de la bibliothèque"),
+                           ("photo", "Ma photo")):
+            r = QRadioButton(label)
+            r.setProperty("key", key)
+            self.bg_modes.addButton(r)
+            modes.addWidget(r)
+        modes.addStretch(1)
+        self.bg_modes.buttonClicked.connect(lambda b: self._set("background", "mode", b.property("key")))
+        w = QWidget()
+        w.setLayout(modes)
+        self.sec_bg.add(w)
+        self.bg_hint = QLabel()
+        self.bg_hint.setObjectName("hint")
+        self.bg_hint.setWordWrap(True)
+        self.sec_bg.add(self.bg_hint)
+        self.bg_color = ColorRow(allow_original=False)
+        self.bg_color.changed.connect(self._bg_color)
+        self.sec_bg.add(self.bg_color)
+        self.bg_gallery = Gallery(icon=64, rows=2, text=True)
+        for key, label in bgl.STYLES.items():
+            self.bg_gallery.add(key, label)
+        self.bg_gallery.chosen.connect(self._bg_style)
+        self.sec_bg.add(self.bg_gallery)
+        prow = QHBoxLayout()
+        self.photo_btn = QPushButton("Choisir une photo…")
+        self.photo_btn.clicked.connect(self._pick_photo)
+        prow.addWidget(self.photo_btn)
+        prow.addWidget(QLabel("Zoom"))
+        self.zoom = QSlider(Qt.Orientation.Horizontal)
+        self.zoom.setRange(100, 300)
+        self.zoom.valueChanged.connect(lambda v: self._set("background", "zoom", v / 100))
+        prow.addWidget(self.zoom, 1)
+        prow.addWidget(QLabel("↔"))
+        self.dx = QSlider(Qt.Orientation.Horizontal)
+        self.dx.setRange(-100, 100)
+        self.dx.valueChanged.connect(lambda v: self._set("background", "dx", v / 100))
+        prow.addWidget(self.dx, 1)
+        prow.addWidget(QLabel("↕"))
+        self.dy = QSlider(Qt.Orientation.Horizontal)
+        self.dy.setRange(-100, 100)
+        self.dy.valueChanged.connect(lambda v: self._set("background", "dy", v / 100))
+        prow.addWidget(self.dy, 1)
+        self.photo_row = QWidget()
+        self.photo_row.setLayout(prow)
+        self.sec_bg.add(self.photo_row)
+        P.addWidget(self.sec_bg)
+
+        # aiguilles
+        self.sec_hands = Section("Aiguilles")
+        self.hand_gallery = Gallery(icon=72, rows=1, text=True)
+        self.hand_gallery.add("origine", "D'origine")
+        for key, (label, desc) in hndl.STYLES.items():
+            self.hand_gallery.add(key, label).setToolTip(desc)
+        self.hand_gallery.setFixedHeight(2 * (72 + 26) + 12)
+        self.hand_gallery.chosen.connect(lambda k: self._set("hands", "style", k))
+        self.sec_hands.add(self.hand_gallery)
+        self.sec_hands.add(QLabel("Couleur des aiguilles"))
+        self.hand_color = ColorRow()
+        self.hand_color.changed.connect(lambda v: self._set("hands", "color", v))
+        self.sec_hands.add(self.hand_color)
+        self.sec_hands.add(QLabel("Couleur de la trotteuse"))
+        self.sec_color = ColorRow()
+        self.sec_color.changed.connect(lambda v: self._set("hands", "seconds_color", v))
+        self.sec_hands.add(self.sec_color)
+        P.addWidget(self.sec_hands)
+
+        # chiffres
+        self.sec_digits = Section("Chiffres", "Police appliquée aux chiffres du cadran (36 polices libres).")
+        self.font_list = QListWidget()
+        self.font_list.setIconSize(QSize(150, 34))
+        self.font_list.setFixedHeight(230)
+        it = QListWidgetItem("D'origine")
+        it.setData(Qt.ItemDataRole.UserRole, None)
+        self.font_list.addItem(it)
+        for key in fntl.available():
+            name, style, _ = fntl.FONTS[key]
+            it = QListWidgetItem(f"{name} — {style}")
+            it.setIcon(QIcon(to_pixmap(fntl.sample(key, height=30))))
+            it.setData(Qt.ItemDataRole.UserRole, key)
+            self.font_list.addItem(it)
+        self.font_list.itemClicked.connect(lambda it: self._set("digits", "font", it.data(Qt.ItemDataRole.UserRole)))
+        self.sec_digits.add(self.font_list)
+        self.sec_digits.add(QLabel("Couleur des chiffres"))
+        self.digit_color = ColorRow()
+        self.digit_color.changed.connect(lambda v: self._set("digits", "color", v))
+        self.sec_digits.add(self.digit_color)
+        crow = QHBoxLayout()
+        self.dig_time = QCheckBox("Heure et minutes")
+        self.dig_time.toggled.connect(lambda v: self._set("digits", "time", v))
+        self.dig_other = QCheckBox("Autres chiffres (date, pas, batterie…)")
+        self.dig_other.toggled.connect(lambda v: self._set("digits", "others", v))
+        crow.addWidget(self.dig_time)
+        crow.addWidget(self.dig_other)
+        crow.addStretch(1)
+        w = QWidget()
+        w.setLayout(crow)
+        self.sec_digits.add(w)
+        P.addWidget(self.sec_digits)
+
+        # décor
+        self.sec_decor = Section("Décor", "Icônes, graduations, textes et petites jauges : une couleur pour tout, "
+                                 "ou les couleurs d'origine.")
+        self.decor_color = ColorRow()
+        self.decor_color.changed.connect(lambda v: self._set("decor", "color", v))
+        self.sec_decor.add(self.decor_color)
+        P.addWidget(self.sec_decor)
+        P.addStretch(1)
+
+    # ------------------------------------------------------------ projet
+
+    def load(self, project):
+        self.project = project
+        self._loading = True
+        caps = project.capabilities()
+        self.title.setText(project.settings["name"])
+        self.theme_box.clear()
+        for idx, label in project.themes:
+            self.theme_box.addItem(label, idx)
+        self.sec_bg.setEnabled(caps["fond"])
+        self.sec_hands.setEnabled(caps["aiguilles"] or caps["trotteuse"])
+        self.sec_hands.setVisible(caps["aiguilles"] or caps["trotteuse"])
+        self.sec_digits.setVisible(caps["chiffres"])
+        self.dig_time.setVisible(caps["chiffres_heure"])
+        self.dig_other.setVisible(caps["chiffres_autres"])
+        self.sec_decor.setVisible(caps["decor"])
+        self._sync_widgets()
+        self._loading = False
+        self.info.setText(f"Origine : {project.original_name} ({project.original_id})\n"
+                          f"Identifiant de la création : {project.face_id}")
+        self._refresh_galleries()
+        self.refresh(now=True)
+
+    def _sync_widgets(self):
+        s = self.project.settings
+        self.name_edit.setText(s["name"])
+        b = s["background"]
+        for btn in self.bg_modes.buttons():
+            btn.setChecked(btn.property("key") == b["mode"])
+        self.bg_color.set(b["color"])
+        self.bg_gallery.select(b["style"])
+        self.zoom.setValue(int(b["zoom"] * 100))
+        self.dx.setValue(int(b["dx"] * 100))
+        self.dy.setValue(int(b["dy"] * 100))
+        self._bg_widgets()
+        self.hand_gallery.select(s["hands"]["style"])
+        self.hand_color.set(s["hands"]["color"])
+        self.sec_color.set(s["hands"]["seconds_color"])
+        for i in range(self.font_list.count()):
+            it = self.font_list.item(i)
+            it.setSelected(it.data(Qt.ItemDataRole.UserRole) == s["digits"]["font"])
+        self.digit_color.set(s["digits"]["color"])
+        self.dig_time.setChecked(s["digits"]["time"])
+        self.dig_other.setChecked(s["digits"]["others"])
+        self.decor_color.set(s["decor"]["color"])
+
+    def _bg_widgets(self):
+        mode = self.project.settings["background"]["mode"]
+        self.bg_color.setVisible(mode in ("teinte", "genere"))
+        self.bg_gallery.setVisible(mode == "genere")
+        self.photo_row.setVisible(mode == "photo")
+        self.bg_hint.setText({
+            "origine": "Le fond d'origine est conservé.",
+            "teinte": "Le fond d'origine garde son dessin (graduations, compteurs…) et prend la couleur choisie.",
+            "genere": "Le fond est remplacé : les graduations dessinées dans le fond d'origine disparaissent.",
+            "photo": "Votre photo remplit le cadran ; réglez le cadrage avec le zoom et les décalages.",
+        }[mode])
+
+    def _refresh_galleries(self):
+        s = self.project.settings
+        col = bgl.parse_color(s["background"]["color"])
+        dark = bgl.parse_color(s["background"]["dark"]) if s["background"]["dark"] else None
+        for key in bgl.STYLES:
+            self.bg_gallery.set_icon(key, bgl.circle_preview(bgl.make(key, col, dark, size=128), 64))
+        hcol = bgl.parse_color(s["hands"]["color"]) if s["hands"]["color"] else (240, 240, 240)
+        for key in hndl.STYLES:
+            self.hand_gallery.set_icon(key, hndl.preview(key, hcol, 72))
+
+    def _set(self, group, key, value):
+        if self._loading or self.project is None:
+            return
+        self.project.settings[group][key] = value
+        if group == "background" and key == "mode":
+            if value == "photo" and not self.project.settings["background"].get("photo"):
+                self._pick_photo()
+            self._bg_widgets()
+        if (group, key) in (("hands", "color"),):
+            self._refresh_galleries()
+        self.refresh()
+
+    def _bg_color(self, value):
+        self._set("background", "color", value)
+        self.project.settings["background"]["dark"] = None
+        self._refresh_galleries()
+
+    def _bg_style(self, key):
+        self._set("background", "style", key)
+
+    def _name_changed(self, text):
+        if self._loading or self.project is None:
+            return
+        self.project.settings["name"] = text
+        self.title.setText(text)
+
+    def _pick_photo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choisir une photo", "",
+                                              "Images (*.jpg *.jpeg *.png *.webp *.bmp)")
+        if path:
+            self.project.settings["background"]["photo"] = path
+            self.project.settings["background"]["mode"] = "photo"
+            self._loading = True
+            self._sync_widgets()
+            self._loading = False
+            self.refresh()
+
+    def palette(self, name):
+        self.project.apply_palette(name)
+        self._loading = True
+        self._sync_widgets()
+        self._loading = False
+        self._refresh_galleries()
+        self.refresh()
+
+    def reset(self):
+        self.project.reset()
+        self._loading = True
+        self._sync_widgets()
+        self._loading = False
+        self._refresh_galleries()
+        self.refresh()
+
+    # ------------------------------------------------------------ aperçu
+
+    def toggle_live(self, on):
+        if on:
+            self.clock.start(1000)
+        else:
+            self.clock.stop()
+        self.refresh(now=True)
+
+    def refresh(self, now=False):
+        self.timer.start(0 if now else 90)
+
+    def _render(self):
+        if self.project is None:
+            return
+        theme = self.theme_box.currentData() or 0
+        clock = datetime.datetime.now() if self.live.isChecked() else None
+        try:
+            img = self.project.render(theme, clock)
+        except Exception as e:  # noqa: BLE001
+            self.info.setText(f"Erreur d'aperçu : {e}")
+            return
+        self.preview.setPixmap(to_pixmap(bgl.circle_preview(img, 420)))
+
+    # ------------------------------------------------------------ export
+
+    def save(self, send):
+        cfg = self.win.cfg
+        if send and not cfg.get("send_dir"):
+            QMessageBox.information(self, "Envoyer à la montre",
+                                    "Choisissez d'abord le dossier d'envoi (Download du téléphone) dans les Paramètres.")
+            self.win.open_settings()
+            if not cfg.get("send_dir"):
+                return
+        dlg = QProgressDialog("Compilation du cadran au format Xiaomi…", None, 0, 100, self)
+        dlg.setWindowTitle("HyperOS-wcreator")
+        dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setValue(0)
+        project = self.project
+
+        def work(progress, cancelled):
+            path = project.save(cfg["creations_dir"], lambda i, n: progress(int(90 * i / max(n, 1))))
+            if send:
+                progress("Copie vers le téléphone…")
+                phone.send(path, cfg["send_dir"])
+            progress(100)
+            return path
+
+        def on_progress(v):
+            if isinstance(v, int):
+                dlg.setValue(v)
+            else:
+                dlg.setLabelText(v)
+
+        def done(path):
+            dlg.close()
+            self.win.home.load_creations()
+            self.info.setText(f"Origine : {project.original_name} ({project.original_id})\n"
+                              f"Identifiant de la création : {project.face_id}")
+            if send:
+                QMessageBox.information(
+                    self, "Envoyer à la montre",
+                    f"« {os.path.basename(path)} » est dans le dossier d'envoi du téléphone.\n\n"
+                    "Sur le téléphone, ouvrez Gadgetbridge et installez ce fichier sur la montre, "
+                    "comme pour les essais précédents. Il s'ajoute à côté du cadran d'origine.")
+            else:
+                QMessageBox.information(self, "Enregistré", f"Cadran enregistré :\n{path}")
+
+        def failed(msg):
+            dlg.close()
+            QMessageBox.warning(self, "HyperOS-wcreator", f"L'opération a échoué :\n{msg}")
+
+        run_task(self, work, done, failed, on_progress)
+
+
+# =====================================================================  fenêtre
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.cfg = Config()
+        self.setWindowTitle(f"HyperOS-wcreator {VERSION}")
+        self.resize(1280, 820)
+        self.stack = QStackedWidget()
+        self.setCentralWidget(self.stack)
+        self.home = HomePage(self)
+        self.editor = EditorPage(self)
+        self.stack.addWidget(self.home)
+        self.stack.addWidget(self.editor)
+        self.home.load_creations()
+        if self.cfg.get("phone_dir"):
+            QTimer.singleShot(300, self.home.scan_phone)
+        else:
+            self.home.status.setText("Bienvenue ! Ouvrez les Paramètres pour indiquer le dossier des cadrans du "
+                                     "téléphone, ou ouvrez directement un fichier .face / resource.bin.")
+
+    def open_settings(self):
+        before = self.cfg.get("phone_dir")
+        SettingsDialog(self.cfg, self).exec()
+        self.home.load_creations()
+        if self.cfg.get("phone_dir") and self.cfg.get("phone_dir") != before:
+            self.home.scan_phone()
+
+    def open_face(self, path):
+        try:
+            project = pj.open_file(path, self.cfg["creations_dir"])
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Ouvrir", f"Ce fichier n'est pas un cadran lisible :\n{e}")
+            return
+        self.editor.load(project)
+        self.stack.setCurrentWidget(self.editor)
+
+    def go_home(self):
+        self.editor.live.setChecked(False)
+        self.stack.setCurrentWidget(self.home)
+
+    def send_file(self, path):
+        if not self.cfg.get("send_dir"):
+            self.open_settings()
+            if not self.cfg.get("send_dir"):
+                return
+        run_task(self, lambda p, c: phone.send(path, self.cfg["send_dir"]),
+                 lambda _: QMessageBox.information(self, "Envoyer à la montre",
+                                                   f"« {os.path.basename(path)} » est dans le dossier d'envoi. "
+                                                   "Installez-le depuis Gadgetbridge."))
+
+
+def _excepthook(kind, value, tb):
+    text = "".join(traceback.format_exception(kind, value, tb))
+    try:
+        with open(os.path.join(config_dir(), "erreurs.log"), "a", encoding="utf-8") as f:
+            f.write(f"\n--- {datetime.datetime.now()}\n{text}")
+    except OSError:
+        pass
+    QMessageBox.critical(None, "HyperOS-wcreator", f"Erreur inattendue :\n{value}\n\n(détails dans erreurs.log)")
+
+
+def main():
+    sys.excepthook = _excepthook
+    app = QApplication(sys.argv)
+    app.setApplicationName("HyperOS-wcreator")
+    app.setStyleSheet(STYLE)
+    icon = asset("icone.ico")
+    if os.path.exists(icon):
+        app.setWindowIcon(QIcon(icon))
+    win = MainWindow()
+    win.show()
+    if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
+        win.open_face(sys.argv[1])
+    return app.exec()
