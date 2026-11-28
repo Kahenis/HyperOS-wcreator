@@ -133,6 +133,44 @@ def make(style, color, dark=None, size=480, seed=7):
     return img
 
 
+DIAL_EXT = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def dial_library(user_dir=None):
+    """
+    Cadrans complets prêts à l'emploi : ceux livrés avec l'application
+    (clé « lib:nom.png ») puis ceux que l'utilisateur dépose dans son dossier
+    (clé = chemin complet). Renvoie [(clé, libellé)].
+    """
+    import os
+    from studio.paths import asset
+    out = []
+    base = asset("cadrans")
+    if os.path.isdir(base):
+        for i, f in enumerate(sorted(x for x in os.listdir(base) if x.lower().endswith(DIAL_EXT)), 1):
+            out.append((f"lib:{f}", f"Cadran {i}"))
+    if user_dir and os.path.isdir(user_dir):
+        for f in sorted(x for x in os.listdir(user_dir) if x.lower().endswith(DIAL_EXT)):
+            out.append((os.path.join(user_dir, f), os.path.splitext(f)[0]))
+    return out
+
+
+def dial_path(key):
+    """Chemin réel d'une clé de cadran (les clés « lib: » suivent l'emplacement de l'application)."""
+    if key and key.startswith("lib:"):
+        from studio.paths import asset
+        return asset("cadrans", key[4:])
+    return key
+
+
+def dial_image(key, size):
+    """Cadran redimensionné à `size`, posé sur du noir (l'écran de la montre est noir autour)."""
+    img = fit_photo(dial_path(key), size)
+    out = Image.new("RGBA", size, (0, 0, 0, 255))
+    out.alpha_composite(img)
+    return out
+
+
 def fit_photo(path_or_img, size, zoom=1.0, dx=0.0, dy=0.0):
     """Recadre une photo pour remplir exactement `size` (zoom ≥ 1, décalage -1..1)."""
     img = path_or_img if isinstance(path_or_img, Image.Image) else Image.open(path_or_img)
