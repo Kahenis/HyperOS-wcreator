@@ -13,6 +13,7 @@ puis les données. En indexé : palette (256 × u32 ARGB) puis un octet par pixe
 
 import struct
 
+import numpy as np
 from PIL import Image
 
 from xiaomi import rle
@@ -50,6 +51,53 @@ def decode(block: bytes) -> Image.Image:
     return _raw_to_image(fmt, w, h, raw)
 
 
+def _median_cut(img: Image.Image, n: int):
+    """
+    Réduction à `n` couleurs par coupe médiane sur RGBA, pondérée par le nombre
+    de pixels. La distance tient compte de la transparence (couleurs
+    prémultipliées) : les pixels presque transparents sont regroupés entre eux.
+    """
+    px = np.asarray(img, dtype=np.uint8).reshape(-1, 4)
+    keys = px.view(np.uint32).ravel()
+    uniq, inverse, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    cols = uniq.view(np.uint8).reshape(-1, 4).astype(np.float64)
+    a = cols[:, 3:4] / 255.0
+    feat = np.hstack([cols[:, :3] * a, cols[:, 3:4]])
+    boxes = [np.arange(len(uniq))]
+    while len(boxes) < n:
+        best, score = None, -1.0
+        for i, b in enumerate(boxes):
+            if len(b) < 2:
+                continue
+            rng = feat[b].max(0) - feat[b].min(0)
+            sc = rng.max() * counts[b].sum()
+            if sc > score:
+                best, score = i, sc
+        if best is None:
+            break
+        b = boxes.pop(best)
+        axis = int(np.argmax(feat[b].max(0) - feat[b].min(0)))
+        order = b[np.argsort(feat[b, axis], kind="stable")]
+        cum = np.cumsum(counts[order])
+        cut = int(np.searchsorted(cum, cum[-1] / 2)) + 1
+        cut = min(max(cut, 1), len(order) - 1)
+        boxes += [order[:cut], order[cut:]]
+    palette, centers = [], []
+    for b in boxes:
+        w = counts[b][:, None].astype(np.float64)
+        c = (cols[b] * w).sum(0) / w.sum()
+        palette.append(tuple(int(round(v)) for v in c))
+        f = (feat[b] * w).sum(0) / w.sum()
+        centers.append(f)
+    centers = np.array(centers)
+    nearest = np.empty(len(uniq), dtype=np.uint8)
+    for start in range(0, len(uniq), 4096):
+        chunk = feat[start:start + 4096]
+        d = ((chunk[:, None, :] - centers[None, :, :]) ** 2).sum(-1)
+        nearest[start:start + 4096] = d.argmin(1)
+    return palette, nearest[inverse].tobytes()
+
+
 def _indexed_raw(img: Image.Image) -> bytes:
     img = img.convert("RGBA")
     colors = img.getcolors(256)
@@ -59,10 +107,7 @@ def _indexed_raw(img: Image.Image) -> bytes:
         index = {c: i for i, c in enumerate(palette)}
         idx = bytes(index[p] for p in img.getdata())
     else:
-        q = img.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-        pal = q.getpalette(rawmode="RGBA")[:1024]
-        palette = [tuple(pal[i:i + 4]) for i in range(0, len(pal), 4)]
-        idx = q.tobytes()
+        palette, idx = _median_cut(img, 256)
     palette += [(0, 0, 0, 0)] * (256 - len(palette))
     pal_bytes = b"".join(struct.pack("<I", (a << 24) | (r << 16) | (g << 8) | b) for r, g, b, a in palette)
     return pal_bytes + idx

@@ -112,6 +112,49 @@ Pour une aiguille, x = centre − pivotX (ex. 240 − 16 = 224), y = 0.
 « Venation 2 » (slots conditionnels, groupes) a des blocs de thème décalés
 de 16 octets : probablement 2 types de sections supplémentaires (12 paires).
 
+## Premier mot des éléments de données (type 7)
+
+`bits 0-15` = source (voir `sources.py`, 25 sources identifiées sur 7 cadrans),
+`bits 16-23` = paramètre (nombre de chiffres…), `bits 24-31` = type :
+`0x1_` nombre, `0x20` liste de valeurs, `0x30` aiguille, `0x40` arc,
+`0x50` barre, `0x00` texte.
+
+### Nombre en images (`DataItemImageNumber`, 20 octets)
+
+| Octets | Contenu |
+|---|---|
+| 0–1 | source |
+| 2 | nombre de chiffres |
+| 3 | `0x10` + alignement (bits 0-1 : 1 gauche, 2 centre) + `0x04` zéros de tête |
+| 4–5 | options : `0x02` = masquer si l'unité ne correspond pas (°C/°F) |
+| 6–7 | 1000 |
+| 8–11 | liste d'images des chiffres (type 3) |
+| 13 | espacement (signé) |
+| 16–19 | icône d'unité (image), facultative |
+
+### Barre (`DataItemLineProgressBar`, 40 octets)
+
+source, 0, image, 0, 0, valueStart×256, valueRange×256, puis startX, startY,
+endX, endY, épaisseur (i16).
+
+### Arc (`DataItemArcProgressBar`, 40 ou 52 octets)
+
+source, 0, image, …, pivot (u16 × 2) en 28, angles ×10 (i16 × 2) en 32, image
+d'indicateur facultative.
+
+## Groupes (type 9)
+
+Nom UTF-8 sur 40 octets, puis u32 : nombre d'enfants (octet bas) et mode
+(octet haut : `0x10` positions absolues, `0x50` disposition automatique en
+ligne ; les zones tactiles portent le code de l'appli ouverte en octet 2).
+Puis, pour chaque enfant : position (x u16, y u16) et référence. Puis hauteur
+et largeur (u16 × 2), puis réglages de la disposition (`0x0124` centré).
+
+## Listes d'images non compressées
+
+Si la compression vaut 0, il n'y a pas de table des tailles : les images
+(palette + pixels) se suivent, à taille fixe.
+
 ## Reste à faire
 
 Champs inconnus de l'en-tête (0x04–0x1F, 0x6C–0x7F, table des couleurs),
