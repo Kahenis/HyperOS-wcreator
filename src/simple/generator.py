@@ -190,7 +190,7 @@ def _w_imagelist(name, x, y, w, h, source, bitmaps):
     lst = "|".join(f"({i}):{b}" for i, b in enumerate(bitmaps))
     return {"@Shape": "31", "@Name": name, "@BitmapList": lst, "@X": str(int(x)), "@Y": str(int(y)),
             "@Width": str(int(w)), "@Height": str(int(h)), "@Alpha": "255", "@Alignment": "0",
-            "@DefaultIndex": "0", "@Value_Src": source, "@Spacing": "0", "@Blanking": "0",
+            "@DefaultIndex": "0", "@Index_Src": source, "@Spacing": "0", "@Blanking": "0",
             "@Visible_Src": "0"}
 
 

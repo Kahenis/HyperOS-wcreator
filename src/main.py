@@ -77,7 +77,7 @@ workspaceSettings = QSettings("HyperOS-wcreator", "Workspace")
     
 _ = gettext.gettext
 
-programVersion = 'v0.3.0'
+programVersion = 'v0.3.1'
 
 class WatchfaceEditor(QMainWindow):
     updateFound = pyqtSignal(str)
@@ -1969,6 +1969,9 @@ class WatchfaceEditor(QMainWindow):
             project = currentProject["project"]
             previousTheme = project.currentTheme
             project.setTheme("default")
+            # listes d'images : Value_Src -> Index_Src (sinon erreur du compilateur)
+            if project.repairImageLists():
+                self.markCurrentProjectChanged(True)
             # identifiant unique : remplace l'ID par défaut partagé de Mi Create
             if needsNewFaceId(project.themes["default"]["data"]["FaceProject"].get("@Id")):
                 project.setId(newFaceId())

@@ -186,7 +186,7 @@ class FprjProject:
                 "@Alpha":"255",
                 "@Alignment":"0",
                 "@DefaultIndex":"0",
-                "@Value_Src":"0",
+                "@Index_Src":"0",
                 "@Spacing":"0",
                 "@Blanking":"0",
                 "@Visible_Src":"0"
@@ -610,6 +610,26 @@ class FprjProject:
         for theme in self.themes.values():
             theme["data"]["FaceProject"]["@DeviceType"] = list(self.deviceIds.keys())[list(self.deviceIds.values()).index(value)]
     
+    def repairImageLists(self):
+        """
+        HyperOS-wcreator : le compilateur EasyFace lit la source d'une liste
+        d'images (Shape 31) dans l'attribut Index_Src. Les projets créés avec
+        l'ancien modèle de Mi Create ou l'assistant v0.2/v0.3 utilisaient
+        Value_Src, ce qui provoque une NullReferenceException à la compilation.
+        Renomme l'attribut dans tous les thèmes. Renvoie le nombre de corrections.
+        """
+        fixed = 0
+        for theme in self.themes.values():
+            screen = (theme.get("data") or {}).get("FaceProject", {}).get("Screen") or {}
+            widgets = screen.get("Widget") or []
+            if isinstance(widgets, dict):
+                widgets = [widgets]
+            for widget in widgets:
+                if widget.get("@Shape") == "31" and "@Index_Src" not in widget:
+                    widget["@Index_Src"] = widget.pop("@Value_Src", "0") or "0"
+                    fixed += 1
+        return fixed
+
     def setId(self, value):
         self.themes[self.currentTheme]["data"]["FaceProject"]["@Id"] = value
 

@@ -36,6 +36,10 @@ L'assistant est aussi accessible depuis l'écran d'accueil et depuis *Fichier �
 - **Rapport après chaque compilation** : affiche la miniature réellement enregistrée dans le `.face` (décodée), puis contrôle la signature, l'identifiant, le nom, la taille de la miniature et le poids total. Il liste aussi les images les plus lourdes du projet.
 - Module `utils/facecheck.py` : analyse d'un `.face` et décodage de la miniature (RLE 32 bits BGRA).
 
+### v0.3.1
+- **Correction de l'erreur « NullReferenceException » à la compilation** des cadrans numériques. Le compilateur lit la source d'une liste d'images (jour de la semaine…) dans l'attribut `Index_Src`, alors que l'assistant et le modèle hérité de Mi Create écrivaient `Value_Src`. Les projets existants sont réparés automatiquement à la compilation.
+- Messages d'erreur du compilateur affichés avec les bons accents (page de code OEM).
+
 
 ## Installation (Windows, sans Python)
 
