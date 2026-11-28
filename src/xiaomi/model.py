@@ -46,6 +46,7 @@ class FaceModel:
                 continue
             raw = self.bin.data[rec.offset:rec.offset + rec.size]
             self.objects[key] = self._parse(rec.rtype, rec.ident, rec.offset, raw)
+        self.clock = None       # datetime : heure réelle pour l'aperçu animé (sinon 10:08:36)
         self.layouts = {}       # thème -> [(ref, x, y)]
         for rec in self.bin.records:
             if rec.rtype == T_LAYOUT:
@@ -136,22 +137,29 @@ class FaceModel:
             return []
         key = ("liste", el.offset)
         if key not in self._images:
-            count, w, h = el.fields["count"], el.fields["w"], el.fields["h"]
-            if el.raw[2]:   # compressée : table des tailles puis images
-                sizes = struct.unpack_from(f"<{count}I", el.raw, 12)
-                p = 12 + 4 * count
-            else:           # non compressée : images de taille fixe, sans table
-                sizes = [(1024 if el.raw[0] == 0x10 else 0) + w * h * (1 if el.raw[0] == 0x10 else 4)] * count
-                p = 12
-            out = []
-            for s in sizes:
-                blob = el.raw[p:p + s]
-                # en-tête d'une liste : format, nombre, compression -> en-tête d'image : format, compression
-                fake = bytes((el.raw[0], el.raw[2], 0, 0)) + struct.pack("<HHI", w, h, len(blob)) + blob
-                out.append(ximg.decode(fake))
-                p += s
-            self._images[key] = out
+            self._images[key] = ximg.decode_list(el.raw)
         return self._images[key]
+
+    # ------------------------------------------------------------ valeurs
+
+    def value(self, code, fine=False):
+        """Valeur affichée pour une source : heure réelle si `clock` est défini, sinon démonstration."""
+        c = self.clock
+        if c is None:
+            return demo_value(code, fine)
+        if code == 0x1108:
+            return c.hour + (c.minute / 60 + c.second / 3600 if fine else 0)
+        if code == 0x1110:
+            return c.minute + (c.second / 60 if fine else 0)
+        if code == 0x1118:
+            return c.second
+        if code == 0x1210:
+            return c.month
+        if code == 0x1218:
+            return c.day
+        if code == 0x1220:
+            return c.isoweekday() % 7
+        return demo_value(code, fine)
 
     # ------------------------------------------------------------ rendu
 
@@ -176,7 +184,7 @@ class FaceModel:
         fr = self.frames(el.fields["ref"])
         if len(fr) < 10:
             return None
-        value = int(round(demo_value(el.fields["source"])))
+        value = int(self.value(el.fields["source"]))
         text = str(abs(value)).rjust(el.fields["digits"], "0") if el.fields["zeros"] else str(abs(value))
         w, h = fr[0].size
         sp = el.fields["space"]
@@ -212,7 +220,7 @@ class FaceModel:
         elif k == "valeurs":
             fr = self.frames(el.fields["ref"])
             if fr:
-                v = demo_value(el.fields["source"])
+                v = self.value(el.fields["source"])
                 vals = el.fields["values"]
                 if vals:
                     idx = max([i for i, t in enumerate(vals) if v >= t] or [0])
@@ -221,7 +229,7 @@ class FaceModel:
                 canvas.alpha_composite(fr[min(idx, len(fr) - 1)], (x, y))
         elif k == "aiguille":
             f = el.fields
-            v = demo_value(f["source"], fine=True)
+            v = self.value(f["source"], fine=True)
             if not (f["vstart"] <= v < f["vstart"] + max(f["vrange"], 1e-9)):
                 return
             img = self.image(f["ref"])
@@ -237,7 +245,7 @@ class FaceModel:
             img = self.image(f["ref"])
             if img is None:
                 return
-            frac = max(0.0, min(1.0, (demo_value(f["source"]) - f["vstart"]) / (f["vrange"] or 1)))
+            frac = max(0.0, min(1.0, (self.value(f["source"]) - f["vstart"]) / (f["vrange"] or 1)))
             length = int(round(abs(f["ex"] - f["sx"]) * frac)) or 1
             part = img.crop((0, 0, min(img.width, length), img.height))
             canvas.alpha_composite(part, (x + f["sx"], y + f["sy"] - img.height // 2))

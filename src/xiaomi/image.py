@@ -30,15 +30,10 @@ def parse_header(block: bytes):
 
 def _raw_to_image(fmt, w, h, raw):
     if fmt == FORMAT_INDEXED8:
-        pal = struct.unpack_from("<256I", raw, 0)
-        lut = bytearray()
-        for c in pal:  # ARGB -> RGBA
-            lut += bytes(((c >> 16) & 255, (c >> 8) & 255, c & 255, (c >> 24) & 255))
-        idx = raw[1024:1024 + w * h]
-        px = bytearray(w * h * 4)
-        for i, v in enumerate(idx):
-            px[4 * i:4 * i + 4] = lut[4 * v:4 * v + 4]
-        return Image.frombytes("RGBA", (w, h), bytes(px))
+        pal = np.frombuffer(raw[:1024], dtype="<u4")
+        lut = np.stack([(pal >> 16) & 255, (pal >> 8) & 255, pal & 255, pal >> 24], axis=1).astype(np.uint8)
+        idx = np.frombuffer(raw[1024:1024 + w * h], dtype=np.uint8)
+        return Image.frombytes("RGBA", (w, h), lut[idx].tobytes())
     if fmt == FORMAT_ARGB8888:
         return Image.frombytes("RGBA", (w, h), raw[:w * h * 4], "raw", "BGRA")
     raise ValueError(f"format d'image {fmt:#x} non géré")
@@ -113,6 +108,14 @@ def _indexed_raw(img: Image.Image) -> bytes:
     return pal_bytes + idx
 
 
+def _raw_of(img: Image.Image, fmt: int) -> bytes:
+    if fmt == FORMAT_INDEXED8:
+        return _indexed_raw(img)
+    if fmt == FORMAT_ARGB8888:
+        return img.convert("RGBA").tobytes("raw", "BGRA")
+    raise ValueError(f"format d'image {fmt:#x} non géré")
+
+
 def encode(img: Image.Image, template: bytes) -> bytes:
     """
     Encode `img` en reprenant le format et la compression du bloc `template`
@@ -121,11 +124,47 @@ def encode(img: Image.Image, template: bytes) -> bytes:
     fmt, comp, w, h, _ = parse_header(template)
     if img.size != (w, h):
         raise ValueError(f"l'image doit faire {w}×{h} pixels (reçu {img.size[0]}×{img.size[1]})")
-    if fmt == FORMAT_INDEXED8:
-        raw = _indexed_raw(img)
-    elif fmt == FORMAT_ARGB8888:
-        raw = img.convert("RGBA").tobytes("raw", "BGRA")
-    else:
-        raise ValueError(f"format d'image {fmt:#x} non géré")
+    raw = _raw_of(img, fmt)
     data = rle.compress(raw) if comp else raw
     return template[:4] + struct.pack("<HHI", w, h, len(data)) + data
+
+
+# ------------------------------------------------------------ listes d'images
+#
+# En-tête de 12 octets : format, nombre d'images, compression, 0, largeur u16,
+# hauteur u16, longueur u32 des données (table des tailles exclue). Si la liste
+# est compressée, une table de `nombre` u32 (taille de chaque image) suit
+# l'en-tête ; sinon les images se suivent, à taille fixe.
+
+def decode_list(block: bytes):
+    fmt, count, comp = block[0], block[1], block[2]
+    w, h = struct.unpack_from("<HH", block, 4)
+    if comp:
+        sizes = struct.unpack_from(f"<{count}I", block, 12)
+        p = 12 + 4 * count
+    else:
+        sizes = [(1024 + w * h) if fmt == FORMAT_INDEXED8 else w * h * 4] * count
+        p = 12
+    out = []
+    for s in sizes:
+        blob = block[p:p + s]
+        out.append(_raw_to_image(fmt, w, h, rle.decompress(blob) if comp else blob))
+        p += s
+    return out
+
+
+def encode_list(frames, template: bytes) -> bytes:
+    """Encode une liste d'images au format (et à la taille) de la liste `template`."""
+    fmt, count, comp = template[0], template[1], template[2]
+    w, h = struct.unpack_from("<HH", template, 4)
+    if len(frames) != count:
+        raise ValueError(f"la liste doit contenir {count} images (reçu {len(frames)})")
+    blobs = []
+    for img in frames:
+        if img.size != (w, h):
+            raise ValueError(f"chaque image doit faire {w}×{h} pixels")
+        raw = _raw_of(img, fmt)
+        blobs.append(rle.compress(raw) if comp else raw)
+    data = b"".join(blobs)
+    table = b"".join(struct.pack("<I", len(b)) for b in blobs) if comp else b""
+    return template[:4] + struct.pack("<HHI", w, h, len(data)) + table + data

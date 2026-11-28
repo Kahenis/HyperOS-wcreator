@@ -83,6 +83,11 @@ class Editor:
         self.replacements[offset] = ximg.encode(img, template)
         self.model._images.pop(offset, None)
 
+    def replace_list(self, offset, frames):
+        """Remplace toutes les images d'une liste (chiffres, icônes…), à taille identique."""
+        template = self.bin.data[offset:offset + self.bin.blocks[offset].size]
+        self.replacements[offset] = ximg.encode_list(frames, template)
+
     def current_image(self, offset):
         if offset in self.replacements:
             return ximg.decode(self.replacements[offset])
