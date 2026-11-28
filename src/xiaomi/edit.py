@@ -88,6 +88,14 @@ class Editor:
         fn(cur)
         self.replacements[offset] = bytes(cur)
 
+    def move_layout(self, offset, x, y):
+        """Nouvelle position d'un élément de la disposition (enregistrement à `offset`)."""
+        self._patch(offset, lambda b: struct.pack_into("<hh", b, 4, int(x), int(y)))
+
+    def set_source(self, offset, code):
+        """Change la donnée affichée par un élément de données (16 bits bas du premier mot)."""
+        self._patch(offset, lambda b: struct.pack_into("<H", b, 0, code))
+
     def widen_hand(self, img_offset, img, pad):
         """
         Remplace l'image d'une aiguille par une image plus large de `pad` pixels

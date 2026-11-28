@@ -15,11 +15,14 @@ import random
 import shutil
 
 
+from PIL import Image
+
 from studio.library import backgrounds as bg
 from studio.library import fonts as fnt
 from studio.library import hands as hnd
 from xiaomi.edit import Editor
 from xiaomi.model import FaceModel, ref_split
+from xiaomi.sources import label as source_label
 
 T_IMAGE, T_ARRAY = 2, 3
 TIME_HANDS = {0x1108: "heure", 0x1110: "minute", 0x1118: "seconde"}
@@ -33,7 +36,13 @@ DEFAULTS = {
               "scale_h": 1.0, "scale_m": 1.0, "scale_s": 1.0},
     "digits": {"font": None, "color": None, "time": True, "others": True},
     "decor": {"color": None},
+    # disposition : déplacements, éléments masqués, données changées
+    "layout": {"linked": True, "moves": {}, "hidden": [], "sources": {}},
 }
+
+PERCENT_SOURCES = [0x4108, 0x2110, 0x2310, 0x3128]
+NUMBER_SOURCES = [0x2108, 0x2208, 0x2308, 0x4108, 0x2110, 0x2310, 0x3128, 0x4208]
+OFFSCREEN = -2000
 
 
 def _col(h):
@@ -47,6 +56,10 @@ class PreviewModel(FaceModel):
         super().__init__(data)
         self.overrides = {}          # offset -> Image ; ("liste", offset) -> [Image]
         self.pads = {}               # offset d'image d'aiguille -> élargissement de chaque côté
+        self.placer = None           # fonction (thème, index, ref, x, y) -> (x, y) ou None
+
+    def place(self, theme, index, ref, x, y):
+        return self.placer(theme, index, ref, x, y) if self.placer else (x, y)
 
     def hand_pad(self, ref):
         ident, rtype = ref_split(ref)
@@ -146,6 +159,264 @@ class FaceProject:
             return h["style"] if h["style"] in hnd.STYLES else "origine"
         return sec
 
+    # ------------------------------------------------------- disposition
+
+    def _bbox(self, ref, x, y):
+        el = self._el(ref)
+        if el is None:
+            return (x, y, 1, 1)
+        k, f = el.kind, el.fields
+        if k == "image":
+            return (x, y, f["w"], f["h"])
+        if k == "aiguille":
+            img = self._el(f["ref"])
+            w, h = (img.fields["w"], img.fields["h"]) if img is not None and img.kind == "image" else (10, 10)
+            px, py = f["px"], f["py"]
+            r = max(((cx - px) ** 2 + (cy - py) ** 2) ** 0.5 for cx in (0, w) for cy in (0, h))
+            return (x + px - r, y + py - r, 2 * r, 2 * r)
+        if k == "groupe" and f["w"] and f["h"]:
+            return (x, y, f["w"], f["h"])
+        if k in ("barre", "arc"):
+            img = self._el(f.get("ref", 0))
+            if img is not None and img.kind == "image":
+                return (x, y, img.fields["w"], img.fields["h"])
+        try:
+            w, h = self.model.size_of(ref)
+        except Exception:  # noqa: BLE001
+            w, h = 20, 20
+        if k == "groupe" and (not w or not h):
+            boxes = [self._bbox(r, x + dx, y + dy) for r, dx, dy in f["children"]]
+            if boxes:
+                x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
+                x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
+                return (x0, y0, x1 - x0, y1 - y0)
+        return (x, y, max(w, 1), max(h, 1))
+
+    def _sources_of(self, ref, out):
+        el = self._el(ref)
+        if el is None:
+            return out
+        if "source" in el.fields and el.kind in ("nombre", "valeurs", "aiguille", "barre", "arc", "texte"):
+            out.append(el)
+        if el.kind == "groupe":
+            for r, _, _ in el.fields["children"]:
+                self._sources_of(r, out)
+        return out
+
+    def entries(self, theme):
+        """Éléments de la disposition d'un thème : [dict(index, ref, x, y, key, bbox, kind, data)]."""
+        cache = self.__dict__.setdefault("_entries", {})
+        if theme in cache:
+            return cache[theme]
+        out, seen = [], {}
+        for i, (ref, x, y) in enumerate(self.model.layouts.get(theme, [])):
+            n = seen.get(ref, 0)
+            seen[ref] = n + 1
+            el = self._el(ref)
+            data = self._sources_of(ref, [])
+            bx, by, bw, bh = self._bbox(ref, x, y)
+            x0, y0 = max(bx, -40), max(by, -40)
+            x1, y1 = min(bx + bw, 520), min(by + bh, 520)
+            out.append({"index": i, "ref": ref, "x": x, "y": y, "key": f"{ref:08x}#{n}",
+                        "bbox": (x0, y0, max(1, x1 - x0), max(1, y1 - y0)), "kind": el.kind if el is not None else "?",
+                        "data": data, "offset": self.model.layout_offsets[theme][i]})
+        cache[theme] = out
+        return out
+
+    def components(self, theme):
+        """
+        Regroupe les éléments en composants déplaçables : un disque (image de
+        40 à 260 px) et tout ce dont le centre tombe dedans forment un compteur.
+        L'heure (aiguilles et chiffres de l'heure) et le fond plein écran sont à part.
+        """
+        cache = self.__dict__.setdefault("_components", {})
+        if theme in cache:
+            return cache[theme]
+        ents = self.entries(theme)
+
+        def is_time(e):
+            return any(d.fields["source"] in TIME_HANDS for d in e["data"] if d.kind == "aiguille")
+
+        def full(e):
+            return e["kind"] == "image" and e["bbox"][2] >= 400 and e["bbox"][3] >= 400
+
+        known = ("image", "groupe", "nombre", "valeurs", "aiguille", "barre", "arc", "texte")
+        pool = [e for e in ents if not is_time(e) and not full(e)]
+        # disques : images ou groupes d'images (sans donnée) de 40 à 260 px
+        anchors = [e for e in pool if e["kind"] in ("image", "groupe") and not e["data"]
+                   and 40 <= e["bbox"][2] <= 260 and 40 <= e["bbox"][3] <= 260]
+
+        def center(b):
+            return b[0] + b[2] / 2, b[1] + b[3] / 2
+
+        def inside(pt, b):
+            return b[0] <= pt[0] <= b[0] + b[2] and b[1] <= pt[1] <= b[1] + b[3]
+
+        # ne garder que les disques les plus grands (un disque dans un disque en fait partie)
+        anchors = [a for a in anchors if not any(o is not a and o["bbox"][2] * o["bbox"][3] > a["bbox"][2] * a["bbox"][3]
+                                                 and inside(center(a["bbox"]), o["bbox"]) for o in anchors)]
+        groups = {a["key"]: [a] for a in anchors}
+        loose = []
+        for e in pool:
+            if e in anchors:
+                continue
+            c = center(e["bbox"])
+            host = [a for a in anchors if inside(c, a["bbox"])
+                    and e["bbox"][2] * e["bbox"][3] <= 2.6 * a["bbox"][2] * a["bbox"][3]]
+            if host:
+                best = min(host, key=lambda a: a["bbox"][2] * a["bbox"][3])
+                groups[best["key"]].append(e)
+            elif e["kind"] in known:
+                # les segments d'une même aiguille (même donnée, même centre) vont ensemble
+                srcs = sorted(d.fields["source"] for d in e["data"])
+                twin = next((g for g in loose if srcs and sorted(d.fields["source"] for d in g[0]["data"]) == srcs
+                             and abs(center(g[0]["bbox"])[0] - c[0]) < 8 and abs(center(g[0]["bbox"])[1] - c[1]) < 8),
+                            None)
+                if twin is not None:
+                    twin.append(e)
+                else:
+                    loose.append([e])             # (emplacements inconnus isolés : ignorés)
+        comps = []
+        for members in list(groups.values()) + loose:
+            data = [d for m in members for d in m["data"]]
+            srcs = [d.fields["source"] for d in data]
+            gauge = [d for d in data if d.kind in ("aiguille", "barre", "arc")]
+            if gauge:
+                name = "Compteur " + source_label(gauge[0].fields["source"]).lower()
+            elif data:
+                name = source_label(srcs[0])
+                if name.startswith("Source"):
+                    name = {"texte": "Texte", "valeurs": "Images selon la donnée"}.get(data[0].kind, "Élément")
+            else:
+                b = members[0]["bbox"]
+                name = f"{'Décor' if members[0]['kind'] == 'image' else 'Groupe'} {int(b[2])}×{int(b[3])}"
+            if any(s in TIME_DIGITS for s in srcs):
+                name = "Heure (chiffres)"
+            numbers = [d for d in data if d.kind == "nombre"]
+            change = None
+            if gauge and all(d.fields["source"] in PERCENT_SOURCES for d in gauge) and \
+                    all(d.fields["source"] in PERCENT_SOURCES + NUMBER_SOURCES for d in numbers):
+                change = "pourcentage"
+            elif numbers and not gauge and all(d.fields["source"] in NUMBER_SOURCES for d in numbers):
+                change = "nombre"
+            x0 = min(m["bbox"][0] for m in members); y0 = min(m["bbox"][1] for m in members)
+            x1 = max(m["bbox"][0] + m["bbox"][2] for m in members); y1 = max(m["bbox"][1] + m["bbox"][3] for m in members)
+            comps.append({"id": members[0]["key"], "name": name, "keys": [m["key"] for m in members],
+                          "bbox": (x0, y0, x1 - x0, y1 - y0), "change": change,
+                          "data": [d for d in data if d.kind in ("nombre", "aiguille", "barre", "arc")],
+                          "is_time": any(s in TIME_DIGITS for s in srcs)})
+        # noms uniques
+        count = {}
+        for c in comps:
+            count[c["name"]] = count.get(c["name"], 0) + 1
+        num = {}
+        for c in comps:
+            if count[c["name"]] > 1:
+                num[c["name"]] = num.get(c["name"], 0) + 1
+                c["name"] = f"{c['name']} {num[c['name']]}"
+        comps.sort(key=lambda c: (c["bbox"][1], c["bbox"][0]))
+        cache[theme] = comps
+        return comps
+
+    def _lkey(self, theme, key):
+        return key if self.settings["layout"]["linked"] else f"t{theme}:{key}"
+
+    def move_of(self, theme, key):
+        mv = self.settings["layout"]["moves"]
+        return mv.get(f"t{theme}:{key}") or mv.get(key) or [0, 0]
+
+    def hidden(self, theme, key):
+        hid = self.settings["layout"]["hidden"]
+        return f"t{theme}:{key}" in hid or key in hid
+
+    def move_component(self, theme, comp, dx, dy, absolute=False):
+        mv = self.settings["layout"]["moves"]
+        for k in comp["keys"]:
+            cur = [0, 0] if absolute else self.move_of(theme, k)
+            new = [int(cur[0] + dx), int(cur[1] + dy)]
+            lk = self._lkey(theme, k)
+            if new == [0, 0]:
+                mv.pop(lk, None)
+            else:
+                mv[lk] = new
+
+    def set_hidden(self, theme, comp, hide):
+        hid = self.settings["layout"]["hidden"]
+        for k in comp["keys"]:
+            for lk in (self._lkey(theme, k), k, f"t{theme}:{k}"):
+                while lk in hid:
+                    hid.remove(lk)
+            if hide:
+                hid.append(self._lkey(theme, k))
+
+    def comp_hidden(self, theme, comp):
+        return all(self.hidden(theme, k) for k in comp["keys"])
+
+    def reset_component(self, theme, comp):
+        self.set_hidden(theme, comp, False)
+        for k in comp["keys"]:
+            for lk in (k, f"t{theme}:{k}"):
+                self.settings["layout"]["moves"].pop(lk, None)
+        for d in comp["data"]:
+            self.settings["layout"]["sources"].pop(str(d.ident), None)
+
+    def comp_bbox(self, theme, comp):
+        x, y, w, h = comp["bbox"]
+        dx, dy = self.move_of(theme, comp["keys"][0])
+        return (x + dx, y + dy, w, h)
+
+    def source_choices(self, comp):
+        if comp["change"] == "pourcentage":
+            return PERCENT_SOURCES
+        if comp["change"] == "nombre":
+            return NUMBER_SOURCES
+        return []
+
+    def comp_source(self, comp):
+        if not comp["data"]:
+            return None
+        d = comp["data"][0]
+        return int(self.settings["layout"]["sources"].get(str(d.ident), d.fields.get("_src0", d.fields["source"])))
+
+    def set_comp_source(self, comp, code):
+        src = self.settings["layout"]["sources"]
+        for d in comp["data"]:
+            orig = d.fields.get("_src0", d.fields["source"])
+            if code == orig:
+                src.pop(str(d.ident), None)
+            else:
+                src[str(d.ident)] = int(code)
+
+    def clear_face(self, theme):
+        """« Vider le cadran » : masque tout sauf l'heure, fond noir si le fond était d'origine."""
+        for c in self.components(theme):
+            if not c["is_time"]:
+                self.set_hidden(theme, c, True)
+        if self.settings["background"]["mode"] == "origine":
+            self.settings["background"]["mode"] = "noir"
+
+    def _placer(self):
+        by_theme = {}
+
+        def placer(theme, index, ref, x, y):
+            if theme not in by_theme:
+                by_theme[theme] = {e["index"]: e["key"] for e in self.entries(theme)}
+            key = by_theme[theme].get(index)
+            if key is None:
+                return x, y
+            if self.hidden(theme, key):
+                return None
+            dx, dy = self.move_of(theme, key)
+            return x + dx, y + dy
+        return placer
+
+    def _apply_sources(self):
+        src = self.settings["layout"]["sources"]
+        for el in self.model.objects.values():
+            if "source" in el.fields and el.kind in ("nombre", "valeurs", "aiguille", "barre", "arc", "texte"):
+                orig = el.fields.setdefault("_src0", el.fields["source"])
+                el.fields["source"] = int(src.get(str(el.ident), orig))
+
     def capabilities(self):
         return {
             "fond": bool(self.backgrounds),
@@ -187,6 +458,8 @@ class FaceProject:
                     fn = lambda el=el: bg.colorize_background(self._orig_image(el), _col(b["color"]), _col(b["dark"]))
                 elif b["mode"] == "genere":
                     fn = lambda size=size: bg.make(b["style"], _col(b["color"]), _col(b["dark"]), size=size[0]).resize(size)
+                elif b["mode"] == "noir":
+                    fn = lambda size=size: Image.new("RGBA", size, (0, 0, 0, 255))
                 elif b["mode"] == "cadran" and b.get("dial") and os.path.exists(bg.dial_path(b["dial"])):
                     fn = lambda size=size: bg.dial_image(b["dial"], size)
                 elif b["mode"] == "photo" and b.get("photo") and os.path.exists(b["photo"]):
@@ -267,6 +540,8 @@ class FaceProject:
     def render(self, theme=0, clock=None):
         self.model.overrides = self.overrides()
         self.model.pads = dict(self.pads)
+        self.model.placer = self._placer()
+        self._apply_sources()
         self.model.clock = clock
         return self.model.render(theme)
 
@@ -287,19 +562,37 @@ class FaceProject:
         self.settings = copy.deepcopy(DEFAULTS)
         self.settings["name"] = name
 
+    def reset_layout(self):
+        linked = self.settings["layout"]["linked"]
+        self.settings["layout"] = copy.deepcopy(DEFAULTS["layout"])
+        self.settings["layout"]["linked"] = linked
+
     def is_modified(self):
         s = self.settings
         return (s["name"] != self.original_name or s["background"]["mode"] != "origine"
                 or s["hands"]["style"] != "origine" or s["hands"]["color"] or s["hands"]["seconds_color"]
                 or s["hands"].get("seconds_style", "assortie") != "assortie"
                 or any(abs(s["hands"].get(k, 1.0) - 1) > 1e-3 for k in ("scale_h", "scale_m", "scale_s"))
-                or s["digits"]["font"] or s["digits"]["color"] or s["decor"]["color"])
+                or s["digits"]["font"] or s["digits"]["color"] or s["decor"]["color"]
+                or s["layout"]["moves"] or s["layout"]["hidden"] or s["layout"]["sources"])
 
     # ------------------------------------------------------------ export
 
     def build(self, progress=None) -> bytes:
         ed = Editor(self.original)
         ov = self.overrides()
+        for theme in self.model.layouts:
+            for e in self.entries(theme):
+                if self.hidden(theme, e["key"]):
+                    ed.move_layout(e["offset"], OFFSCREEN, OFFSCREEN)
+                else:
+                    dx, dy = self.move_of(theme, e["key"])
+                    if dx or dy:
+                        ed.move_layout(e["offset"], e["x"] + dx, e["y"] + dy)
+        for ident, code in self.settings["layout"]["sources"].items():
+            el = self.model.objects.get((7, int(ident)))
+            if el is not None:
+                ed.set_source(el.offset, int(code))
         total = len(ov) + 2
         for i, (key, value) in enumerate(ov.items()):
             if progress:

@@ -29,7 +29,7 @@ from studio.library import backgrounds as bgl
 from studio.library import fonts as fntl
 from studio.library import hands as hndl
 from studio.paths import asset, config_dir
-from studio.widgets import STYLE, ColorRow, Gallery, Section, Task, to_pixmap
+from studio.widgets import STYLE, ColorRow, FacePreview, Gallery, Section, Task, to_pixmap
 
 POOL = QThreadPool.globalInstance()
 
@@ -357,13 +357,17 @@ class EditorPage(QWidget):
         root.addLayout(body, 1)
         # ---- colonne aperçu
         left = QVBoxLayout()
-        self.preview = QLabel()
-        self.preview.setFixedSize(420, 420)
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview = FacePreview(420)
+        self.preview.hit = self._hit
+        self.preview.picked.connect(self._pick)
+        self.preview.dragged.connect(self._drag)
+        self.preview.released.connect(lambda: self.refresh(now=True))
+        self.preview.nudged.connect(self._nudge)
+        self.preview.delete.connect(lambda: self._hide_selected(True))
         left.addWidget(self.preview)
         row = QHBoxLayout()
         self.theme_box = QComboBox()
-        self.theme_box.currentIndexChanged.connect(lambda _: self.refresh(now=True))
+        self.theme_box.currentIndexChanged.connect(lambda _: (self._fill_elements(), self.refresh(now=True)))
         row.addWidget(self.theme_box, 1)
         self.live = QCheckBox("Heure réelle")
         self.live.toggled.connect(self.toggle_live)
@@ -373,7 +377,44 @@ class EditorPage(QWidget):
         self.info.setObjectName("hint")
         self.info.setWordWrap(True)
         left.addWidget(self.info)
-        left.addStretch(1)
+        # ---- éléments du cadran
+        el_title = QLabel("Éléments du cadran")
+        el_title.setObjectName("sectionTitle")
+        left.addWidget(el_title)
+        hint = QLabel("Cliquez sur un élément de l'aperçu pour le sélectionner, glissez-le pour le déplacer "
+                      "(flèches : 1 px, Maj+flèches : 10 px, Suppr : masquer). Décochez pour masquer.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        left.addWidget(hint)
+        self.el_list = QListWidget()
+        self.el_list.setFixedWidth(420)
+        self.el_list.setMinimumHeight(150)
+        self.el_list.itemChanged.connect(self._el_checked)
+        self.el_list.currentItemChanged.connect(self._el_current)
+        left.addWidget(self.el_list, 1)
+        srow = QHBoxLayout()
+        srow.addWidget(QLabel("Donnée :"))
+        self.src_box = QComboBox()
+        self.src_box.currentIndexChanged.connect(self._src_changed)
+        srow.addWidget(self.src_box, 1)
+        left.addLayout(srow)
+        brow = QHBoxLayout()
+        self.reset_el = QPushButton("Remettre en place")
+        self.reset_el.clicked.connect(self._reset_selected)
+        brow.addWidget(self.reset_el)
+        all_btn = QPushButton("Tout remettre")
+        all_btn.clicked.connect(self._reset_all_layout)
+        brow.addWidget(all_btn)
+        clear = QPushButton("Vider le cadran")
+        clear.setToolTip("Masque tout sauf l'heure ; le fond passe en noir s'il était d'origine")
+        clear.clicked.connect(self._clear_face)
+        brow.addWidget(clear)
+        left.addLayout(brow)
+        self.linked = QCheckBox("« Toujours allumé » : mêmes déplacements et masquages")
+        self.linked.toggled.connect(self._linked)
+        left.addWidget(self.linked)
+        self.selected = None
+        self._drag_base = None
         body.addLayout(left)
 
         # ---- colonne réglages
@@ -436,8 +477,8 @@ class EditorPage(QWidget):
         self.sec_bg = Section("Fond")
         modes = QHBoxLayout()
         self.bg_modes = QButtonGroup(self)
-        for key, label in (("origine", "D'origine"), ("teinte", "Teinter"), ("cadran", "Cadran de la bibliothèque"),
-                           ("genere", "Fond généré"), ("photo", "Ma photo")):
+        for key, label in (("origine", "D'origine"), ("noir", "Aucun (noir)"), ("teinte", "Teinter"),
+                           ("cadran", "Cadran de la bibliothèque"), ("genere", "Fond généré"), ("photo", "Ma photo")):
             r = QRadioButton(label)
             r.setProperty("key", key)
             self.bg_modes.addButton(r)
@@ -616,6 +657,8 @@ class EditorPage(QWidget):
         self.info.setText(f"Origine : {project.original_name} ({project.original_id})\n"
                           f"Identifiant de la création : {project.face_id}")
         self._refresh_galleries()
+        self.selected = None
+        self._fill_elements()
         self.refresh(now=True)
 
     def _sync_widgets(self):
@@ -655,6 +698,7 @@ class EditorPage(QWidget):
         self.photo_row.setVisible(mode == "photo")
         self.bg_hint.setText({
             "origine": "Le fond d'origine est conservé.",
+            "noir": "Le fond d'origine est supprimé : écran noir sous les éléments.",
             "teinte": "Le fond d'origine garde son dessin (graduations, compteurs…) et prend la couleur choisie.",
             "cadran": "Le fond est remplacé par un cadran complet (graduations, compteurs…) ; les aiguilles, "
                       "chiffres et données du cadran restent par-dessus.",
@@ -759,11 +803,154 @@ class EditorPage(QWidget):
 
     def reset(self):
         self.project.reset()
+        self._fill_elements()
         self._loading = True
         self._sync_widgets()
         self._loading = False
         self._refresh_galleries()
         self.refresh()
+
+    # ------------------------------------------------------------ éléments
+
+    def _theme(self):
+        return self.theme_box.currentData() or 0
+
+    def _comps(self):
+        return self.project.components(self._theme()) if self.project else []
+
+    def _comp(self, cid):
+        return next((c for c in self._comps() if c["id"] == cid), None)
+
+    def _hit(self, x, y):
+        if self.project is None:
+            return None
+        t = self._theme()
+        best = None
+        for c in self._comps():
+            if self.project.comp_hidden(t, c):
+                continue
+            bx, by, bw, bh = self.project.comp_bbox(t, c)
+            if bx <= x <= bx + bw and by <= y <= by + bh and (best is None or bw * bh < best[0]):
+                best = (bw * bh, c["id"])
+        return best[1] if best else None
+
+    def _fill_elements(self):
+        if self.project is None:
+            return
+        self._loading = True
+        self.el_list.clear()
+        t = self._theme()
+        for c in self._comps():
+            it = QListWidgetItem(c["name"])
+            it.setData(Qt.ItemDataRole.UserRole, c["id"])
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Unchecked if self.project.comp_hidden(t, c) else Qt.CheckState.Checked)
+            self.el_list.addItem(it)
+        self.linked.setChecked(self.project.settings["layout"]["linked"])
+        self._loading = False
+        self._select(self.selected if self._comp(self.selected) else None)
+
+    def _select(self, cid):
+        self.selected = cid
+        self._loading = True
+        for i in range(self.el_list.count()):
+            it = self.el_list.item(i)
+            if it.data(Qt.ItemDataRole.UserRole) == cid:
+                self.el_list.setCurrentItem(it)
+                break
+        else:
+            self.el_list.setCurrentItem(None)
+        comp = self._comp(cid)
+        self.src_box.clear()
+        choices = self.project.source_choices(comp) if comp else []
+        from xiaomi.sources import label as slabel
+        if choices:
+            cur = self.project.comp_source(comp)
+            if cur not in choices:
+                choices = [cur] + choices
+            for code in choices:
+                self.src_box.addItem(slabel(code), code)
+            self.src_box.setCurrentIndex(choices.index(cur))
+        else:
+            self.src_box.addItem("(non modifiable pour cet élément)" if comp else "(aucun élément sélectionné)")
+        self.src_box.setEnabled(bool(choices))
+        self.reset_el.setEnabled(comp is not None)
+        self._loading = False
+        self.refresh(now=True)
+
+    def _pick(self, cid):
+        self._select(cid)
+        comp = self._comp(cid)
+        self._drag_base = list(self.project.move_of(self._theme(), comp["keys"][0])) if comp else None
+
+    def _drag(self, dx, dy):
+        comp = self._comp(self.selected)
+        if comp is None or self._drag_base is None:
+            return
+        self.project.move_component(self._theme(), comp, self._drag_base[0] + dx, self._drag_base[1] + dy,
+                                    absolute=True)
+        self.refresh(now=True)
+
+    def _nudge(self, dx, dy):
+        comp = self._comp(self.selected)
+        if comp is not None:
+            self.project.move_component(self._theme(), comp, dx, dy)
+            self.refresh(now=True)
+
+    def _hide_selected(self, hide):
+        comp = self._comp(self.selected)
+        if comp is None:
+            return
+        self.project.set_hidden(self._theme(), comp, hide)
+        self._fill_elements()
+        self.refresh(now=True)
+
+    def _el_checked(self, it):
+        if self._loading or self.project is None:
+            return
+        comp = self._comp(it.data(Qt.ItemDataRole.UserRole))
+        if comp is not None:
+            self.project.set_hidden(self._theme(), comp, it.checkState() != Qt.CheckState.Checked)
+            self.refresh(now=True)
+
+    def _el_current(self, it, _prev):
+        if self._loading or it is None:
+            return
+        self._select(it.data(Qt.ItemDataRole.UserRole))
+
+    def _src_changed(self, _i):
+        if self._loading:
+            return
+        comp = self._comp(self.selected)
+        code = self.src_box.currentData()
+        if comp is not None and code is not None:
+            self.project.set_comp_source(comp, int(code))
+            self.refresh(now=True)
+
+    def _reset_selected(self):
+        comp = self._comp(self.selected)
+        if comp is not None:
+            self.project.reset_component(self._theme(), comp)
+            self._fill_elements()
+            self.refresh(now=True)
+
+    def _reset_all_layout(self):
+        self.project.reset_layout()
+        self._fill_elements()
+        self.refresh(now=True)
+
+    def _clear_face(self):
+        self.project.clear_face(self._theme())
+        self._loading = True
+        self._sync_widgets()
+        self._loading = False
+        self._fill_elements()
+        self.refresh(now=True)
+
+    def _linked(self, on):
+        if self._loading or self.project is None:
+            return
+        self.project.settings["layout"]["linked"] = on
 
     # ------------------------------------------------------------ aperçu
 
@@ -787,6 +974,13 @@ class EditorPage(QWidget):
         except Exception as e:  # noqa: BLE001
             self.info.setText(f"Erreur d'aperçu : {e}")
             return
+        comp = self._comp(self.selected)
+        if comp is not None and not self.project.comp_hidden(self._theme(), comp):
+            from PIL import ImageDraw
+            img = img.copy()
+            x, y, w, h = self.project.comp_bbox(self._theme(), comp)
+            d = ImageDraw.Draw(img)
+            d.rectangle((x - 3, y - 3, x + w + 3, y + h + 3), outline=(255, 159, 26, 255), width=3)
         self.preview.setPixmap(to_pixmap(bgl.circle_preview(img, 420)))
 
     # ------------------------------------------------------------ export
@@ -848,7 +1042,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.cfg = Config()
         self.setWindowTitle(f"HyperOS-wcreator {VERSION}")
-        self.resize(1280, 820)
+        self.resize(1300, 900)
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
         self.home = HomePage(self)
