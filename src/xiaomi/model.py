@@ -48,11 +48,13 @@ class FaceModel:
             self.objects[key] = self._parse(rec.rtype, rec.ident, rec.offset, raw)
         self.clock = None       # datetime : heure réelle pour l'aperçu animé (sinon 10:08:36)
         self.layouts = {}       # thème -> [(ref, x, y)]
+        self.layout_offsets = {}  # thème -> [offset de l'enregistrement de disposition]
         for rec in self.bin.records:
             if rec.rtype == T_LAYOUT:
                 raw = self.bin.data[rec.offset:rec.offset + 16]
                 ref, x, y = struct.unpack_from("<Ihh", raw, 0)
                 self.layouts.setdefault(rec.theme, []).append((ref, x, y))
+                self.layout_offsets.setdefault(rec.theme, []).append(rec.offset)
 
     # ------------------------------------------------------------ analyse
 
@@ -287,6 +289,12 @@ class FaceModel:
 
     def render(self, theme=0, size=(480, 480)):
         canvas = Image.new("RGBA", size, (0, 0, 0, 255))
-        for ref, x, y in self.layouts.get(theme, []):
-            self.draw(canvas, ref, x, y)
+        for i, (ref, x, y) in enumerate(self.layouts.get(theme, [])):
+            pos = self.place(theme, i, ref, x, y)
+            if pos is not None:
+                self.draw(canvas, ref, *pos)
         return canvas
+
+    def place(self, theme, index, ref, x, y):
+        """Position d'un élément de la disposition (None = masqué) ; surchargée par l'éditeur."""
+        return x, y

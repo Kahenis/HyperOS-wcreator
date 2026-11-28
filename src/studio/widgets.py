@@ -143,6 +143,67 @@ class Gallery(QListWidget):
             it.setSelected(it.data(Qt.ItemDataRole.UserRole) == key)
 
 
+class FacePreview(QLabel):
+    """
+    Aperçu interactif : un clic sélectionne un élément, le glisser le déplace,
+    les flèches le décalent d'un pixel (Maj : 10), Suppr le masque.
+    """
+    picked = pyqtSignal(object)        # identifiant du composant, ou None
+    dragged = pyqtSignal(int, int)     # décalage depuis le clic, en pixels de la montre
+    released = pyqtSignal()
+    nudged = pyqtSignal(int, int)
+    delete = pyqtSignal()
+
+    def __init__(self, size=420, face=480, parent=None):
+        super().__init__(parent)
+        self.k = face / size
+        self.setFixedSize(size, size)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)
+        self.hit = lambda x, y: None
+        self._press = None
+
+    def _face(self, ev):
+        p = ev.position()
+        return p.x() * self.k, p.y() * self.k
+
+    def mousePressEvent(self, ev):
+        self.setFocus()
+        if ev.button() != Qt.MouseButton.LeftButton:
+            return
+        x, y = self._face(ev)
+        cid = self.hit(x, y)
+        self.picked.emit(cid)
+        self._press = (x, y) if cid else None
+        if cid:
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, ev):
+        x, y = self._face(ev)
+        if self._press and ev.buttons() & Qt.MouseButton.LeftButton:
+            self.dragged.emit(round(x - self._press[0]), round(y - self._press[1]))
+        else:
+            self.setCursor(Qt.CursorShape.OpenHandCursor if self.hit(x, y) else Qt.CursorShape.ArrowCursor)
+
+    def mouseReleaseEvent(self, ev):
+        if self._press:
+            self._press = None
+            self.released.emit()
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def keyPressEvent(self, ev):
+        step = 10 if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
+        moves = {Qt.Key.Key_Left: (-step, 0), Qt.Key.Key_Right: (step, 0),
+                 Qt.Key.Key_Up: (0, -step), Qt.Key.Key_Down: (0, step)}
+        if ev.key() in moves:
+            self.nudged.emit(*moves[ev.key()])
+        elif ev.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.delete.emit()
+        else:
+            super().keyPressEvent(ev)
+
+
 class Section(QWidget):
     """Bloc titré de la colonne de réglages."""
 

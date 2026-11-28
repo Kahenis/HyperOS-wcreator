@@ -25,6 +25,18 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.5.0 — mode expert, premier volet
+- **Aperçu interactif** : clic pour sélectionner, glisser pour déplacer, flèches (1 px / Maj 10 px), Suppr pour
+  masquer.
+- **Éléments du cadran** : liste avec cases visible/masqué ; les compteurs (disque + chiffres + aiguilles + point
+  central) sont regroupés automatiquement et se déplacent d'un bloc.
+- **Changer la donnée** d'un compteur (batterie, objectif de pas, objectif de calories, humidité) ou d'un nombre
+  (pas, cœur, calories, altitude…).
+- Fond **« Aucun (noir) »** et bouton **« Vider le cadran »** (tout masquer sauf l'heure).
+- Le mode « toujours allumé » suit les déplacements et masquages (case pour les dissocier).
+- Dans le fichier : déplacer = nouvelle position dans la disposition ; masquer = position hors écran ; donnée =
+  code de source de l'élément.
+
 ### v0.4.6
 - Chemins **lisibles et modifiables** (`Ce PC\HONOR Magic V2\Mémoire de stockage interne\…`), à taper, coller
   ou choisir ; le dossier est retrouvé nom par nom depuis « Ce PC » (l'identifiant interne mémorisé avant était
