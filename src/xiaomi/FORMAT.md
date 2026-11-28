@@ -39,5 +39,58 @@ palette de 256 couleurs ARGB (u32 LE, 1 024 octets) puis un index par pixel.
 Validé : recompression identique à l'octet près pour les 12 images de
 « Custom analog ».
 
-Reste à faire : listes d'images (type 3), aiguilles (type 7), traductions,
-champs inconnus de l'en-tête, ordre de la palette (images ≤ 256 couleurs).
+## Listes d'images (type 3)
+
+En-tête de 12 octets : `0x10`, nombre d'images (u8), compression, `00`,
+largeur u16, hauteur u16, longueur totale u32 ; puis une table de N tailles
+(u32), puis les N images compressées (même format que ci-dessus).
+Exemple : batterie de « Custom analog », 21 images de 48×30.
+
+## Éléments de données (type 7)
+
+Les enregistrements suivent l'ordre des `DataItem…` du manifest.
+
+### Aiguille (`DataItemPointer`, 32 octets)
+
+| Octets | Contenu |
+|---|---|
+| 0–3 | code de la source (u32) |
+| 4–5 | options (u16) : `0x04` = recolorable (`supportRecolor`) |
+| 6–7 | u16 = 1000 (constante observée) |
+| 8–11 | image : `id | type << 24` (id binaire = n° de l'Image du manifest − 1) |
+| 12–15 | valueStart × 256 (u32) |
+| 16–19 | valueRange × 256 (u32) |
+| 20–23 | pivotX u16, pivotY u16 |
+| 24–27 | angleStart × 10 (u16), angleRange × 10 (u16) |
+| 28–31 | 0 (renderRule « hideWhenOutRange » ?) |
+
+### Liste de valeurs (`DataItemImageValues`)
+
+| Octets | Contenu |
+|---|---|
+| 0–3 | code de la source |
+| 4–7 | 0 |
+| 8–11 | référence de la liste d'images (`id | 3 << 24`) |
+| 12–15 | `00 02 00 00` (à étudier) |
+| 16– | seuils des paliers (u32 chacun) |
+
+### Codes de sources observés
+
+| Source du manifest | Code |
+|---|---|
+| timeHour | 0x30001108 |
+| timeMinute | 0x30001110 |
+| timeSecond | 0x30001118 |
+| systemStatusBattery | 0x20004108 |
+
+## Disposition (type 0)
+
+16 octets : référence (`id | type << 24`), x u16, y u16, 8 octets nuls.
+Pour une aiguille, x = centre − pivotX (ex. 240 − 16 = 224), y = 0.
+
+## Reste à faire
+
+Champs inconnus de l'en-tête (0x04–0x1F, 0x6C–0x7F, table des couleurs),
+bloc du thème AOD, table des traductions du nom, miniature, ordre de la
+palette des images ≤ 256 couleurs, codes des autres sources (date, pas,
+calories, météo…) à partir de « Venation 2 » et « Beyond time ».
