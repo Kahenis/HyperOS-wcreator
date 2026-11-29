@@ -314,12 +314,34 @@ class HomePage(QWidget):
         path = it.data(Qt.ItemDataRole.UserRole)
         m = QMenu(self)
         m.addAction("Modifier", lambda: self.win.open_face(path))
+        m.addAction("Renommer…", lambda: self.rename(path))
         m.addAction("Envoyer à la montre", lambda: self.win.send_file(path))
         m.addAction("Afficher dans l'Explorateur",
                     lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path))))
         m.addSeparator()
         m.addAction("Supprimer", lambda: self.delete(path))
         m.exec(self.mine_grid.mapToGlobal(pos))
+
+    def rename(self, path):
+        import types
+        try:
+            with open(path, "rb") as f:
+                img, name, fid = pj.thumbnail(f.read())
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Renommer", f"Fichier illisible : {e}")
+            return
+        fake = types.SimpleNamespace(settings={"name": name}, original_name=name, face_id=fid)
+        d = NameDialog(fake, self.win.cfg["creations_dir"], False, self, rename=True)
+        if d.exec() != QDialog.DialogCode.Accepted:
+            return
+        new_name = d.result_value[0]
+        if new_name == name:
+            return
+        try:
+            pj.rename_creation(self.win.cfg["creations_dir"], path, new_name)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Renommer", f"Le renommage a échoué :\n{e}")
+        self.load_creations()
 
     def delete(self, path):
         if QMessageBox.question(self, "Supprimer", f"Supprimer « {os.path.basename(path)} » de mes créations ?") \
@@ -1350,11 +1372,11 @@ class EditorPage(QWidget):
 class NameDialog(QDialog):
     """Nom du cadran (montre et fichier) ; pour une création existante : mise à jour ou nouvelle création."""
 
-    def __init__(self, project, creations_dir, send, parent=None):
+    def __init__(self, project, creations_dir, send, parent=None, rename=False):
         super().__init__(parent)
         self.project, self.dir = project, creations_dir
         self.result_value = None
-        self.setWindowTitle("Envoyer à la montre" if send else "Enregistrer dans mes créations")
+        self.setWindowTitle("Renommer" if rename else "Envoyer à la montre" if send else "Enregistrer dans mes créations")
         self.setMinimumWidth(520)
         lay = QVBoxLayout(self)
         lay.addWidget(QLabel("<b>Nom du cadran</b>"))
@@ -1376,7 +1398,7 @@ class NameDialog(QDialog):
         self.suggest.setObjectName("chip")
         self.suggest.clicked.connect(lambda: self.edit.setText(self._free_name(self.edit.text())))
         lay.addWidget(self.suggest, 0, Qt.AlignmentFlag.AlignLeft)
-        self.existing = pj.read_project(creations_dir, project.face_id) is not None
+        self.existing = pj.read_project(creations_dir, project.face_id) is not None and not rename
         self.update_rb = QRadioButton("Mettre à jour la création (remplace l'ancienne version sur la montre)")
         self.copy_rb = QRadioButton("Enregistrer comme nouvelle création (les deux cadrans coexistent)")
         self.update_rb.setChecked(True)
@@ -1385,7 +1407,7 @@ class NameDialog(QDialog):
             rb.toggled.connect(lambda _: self._check(self.edit.text()))
             lay.addWidget(rb)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Envoyer" if send else "Enregistrer")
+        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Renommer" if rename else "Envoyer" if send else "Enregistrer")
         bb.button(QDialogButtonBox.StandardButton.Cancel).setText("Annuler")
         bb.accepted.connect(self._accept)
         bb.rejected.connect(self.reject)
