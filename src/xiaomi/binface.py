@@ -215,7 +215,7 @@ class FaceBin:
         used = [r.ident for r in self.records if r.rtype == rtype] + list(extra)
         return (max(used) + 1) if used else 0
 
-    def build_with(self, replacements=None, additions=None) -> bytes:
+    def build_with(self, replacements=None, additions=None, force=False) -> bytes:
         """
         Reconstruit le fichier en ajoutant des éléments.
 
@@ -228,7 +228,7 @@ class FaceBin:
         """
         replacements = replacements or {}
         additions = additions or []
-        if not additions:
+        if not additions and not force:
             return self.build(replacements)
         d = self.data
         tables_start = self.themes_start + self.theme_count * self.theme_block_size
@@ -263,22 +263,54 @@ class FaceBin:
                     out += bytes(RECORD_SIZE)
         out += d[tables_end:first_block]
 
-        new_pos, new_size = {}, {}
-        cur = first_block
-        for off in sorted(self.blocks):
-            blk = self.blocks[off]
-            out += d[cur:off]
-            new_pos[off] = len(out)
-            data = replacements.get(off, d[off:off + blk.size])
-            new_size[off] = len(data)
-            out += data
-            cur = off + blk.size
-        added_pos = []
+        # Ordre des blocs comme dans les cadrans officiels : d'abord les dispositions,
+        # thème par thème dans l'ordre des tables, puis les autres blocs dans leur ordre
+        # d'origine ; chaque élément neuf suit le dernier bloc de son type.
+        rtype_of = {}
+        for r in self.records:
+            rtype_of.setdefault(r.offset, r.rtype)
+        offs = sorted(self.blocks)
+        tail = {}                                      # octets entre un bloc et le suivant
+        for i, off in enumerate(offs):
+            end = off + self.blocks[off].size
+            nxt = offs[i + 1] if i + 1 < len(offs) else len(d)
+            tail[off] = d[end:nxt]
+        order = []
+        for th in self.themes:
+            for kind, x in tables[(th.index, 0)]:
+                if kind == "orig":
+                    if ("orig", x.offset) not in order:
+                        order.append(("orig", x.offset))
+                else:
+                    order.append(("new", x))
+        others = [off for off in offs if rtype_of.get(off) != 0]
+        pending = {}
         for a in additions:
-            added_pos.append(len(out))
-            a["_pos"] = len(out)
-            out += a["data"]
-        out += d[cur:]
+            if a["rtype"] != 0:
+                pending.setdefault(a["rtype"], []).append(a)
+        last_of = {}
+        for off in others:
+            if off in rtype_of:
+                last_of[rtype_of[off]] = off
+        for off in others:
+            order.append(("orig", off))
+            t = rtype_of.get(off)
+            if t in pending and last_of.get(t) == off:
+                order.extend(("new", a) for a in sorted(pending.pop(t), key=lambda a: a["ident"]))
+        for t in sorted(pending):                     # types absents du cadran d'origine
+            order.extend(("new", a) for a in sorted(pending[t], key=lambda a: a["ident"]))
+
+        new_pos, new_size = {}, {}
+        for kind, x in order:
+            if kind == "orig":
+                new_pos[x] = len(out)
+                data = replacements.get(x, d[x:x + self.blocks[x].size])
+                new_size[x] = len(data)
+                out += data
+                out += tail[x]
+            else:
+                x["_pos"] = len(out)
+                out += x["data"]
 
         for pos, (kind, x), rank, k in rec_pos:
             if kind == "orig":
