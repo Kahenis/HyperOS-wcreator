@@ -25,6 +25,16 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.7.0 — widgets validés sur la montre
+- **Ordre des blocs officiel** à la reconstruction : dispositions de chaque thème contiguës, puis chaque élément
+  neuf rangé après les derniers de son type. Avant, la montre installait le cadran mais ignorait les ajouts.
+- **Aiguilles de widget en un seul enregistrement** sur toute la plage (comme l'aiguille d'objectif de pas
+  officielle) ; le découpage en tronçons faisait dessiner plusieurs aiguilles.
+- **Chiffres : 11e image « - »** pour le cœur, l'altitude, l'humidité et la température (valeur indisponible).
+- Bouton **« Copier sur les autres styles »** à la place de la case « Tous les styles » : masquages,
+  déplacements, tailles, données et widgets du style affiché recopiés sur les autres (et leur mode toujours
+  allumé si « Toujours allumé suit le style » est cochée).
+
 ### v0.6.3
 - Aiguilles de widget **découpées en tronçons de 90° au plus**, plus un tronçon pour la valeur maximale, exactement
   comme les compteurs des cadrans officiels (les aiguilles d'un seul tenant ne s'affichaient pas sur la montre).

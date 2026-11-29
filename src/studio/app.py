@@ -423,14 +423,15 @@ class EditorPage(QWidget):
         arow.addStretch(1)
         left.addLayout(arow)
         lrow = QHBoxLayout()
-        self.all_styles = QCheckBox("Tous les styles")
-        self.all_styles.setToolTip("Les déplacements, masquages, tailles et widgets s'appliquent à tous les styles du cadran")
-        self.all_styles.toggled.connect(lambda v: self._layout_flag("all_styles", v))
-        lrow.addWidget(self.all_styles)
-        self.linked = QCheckBox("et le mode « toujours allumé »")
+        self.linked = QCheckBox("« Toujours allumé » suit le style")
         self.linked.toggled.connect(self._linked)
         lrow.addWidget(self.linked)
         lrow.addStretch(1)
+        self.copy_styles = QPushButton("Copier sur les autres styles")
+        self.copy_styles.setToolTip("Recopie sur les autres styles les déplacements, masquages, tailles, "
+                                    "données et widgets du style affiché")
+        self.copy_styles.clicked.connect(self._copy_styles)
+        lrow.addWidget(self.copy_styles)
         left.addLayout(lrow)
         self.selected = None
         self._drag_base = None
@@ -909,7 +910,8 @@ class EditorPage(QWidget):
             it.setCheckState(Qt.CheckState.Unchecked if self.project.comp_hidden(t, c) else Qt.CheckState.Checked)
             self.el_list.addItem(it)
         self.linked.setChecked(self.project.settings["layout"]["linked"])
-        self.all_styles.setChecked(self.project.settings["layout"].get("all_styles", True))
+        self.copy_styles.setVisible(bool(self.project.other_styles(self._theme()))
+                                    and not self.project.model.bin.themes[self._theme()].is_aod)
         self._loading = False
         self._select(self.selected if self._comp(self.selected) else None)
 
@@ -1226,6 +1228,13 @@ class EditorPage(QWidget):
         self._loading = False
         self._fill_elements()
         self.refresh(now=True)
+
+    def _copy_styles(self):
+        n = self.project.copy_to_other_styles(self._theme())
+        self._fill_elements()
+        self.refresh(now=True)
+        QMessageBox.information(self, "Copier sur les autres styles",
+                                f"Réglages du {self.theme_box.currentText()} recopiés sur {n} autre(s) style(s).")
 
     def _layout_flag(self, key, on):
         if self._loading or self.project is None:
