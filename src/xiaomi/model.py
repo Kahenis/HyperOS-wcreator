@@ -76,7 +76,7 @@ class FaceModel:
         source, kind = head & 0xFFFF, head >> 24
         f = {"source": source, "head": head}
         if kind == 0x30:                                    # aiguille
-            flags, _k, ref, vs, vr, px, py, a0, ar = struct.unpack_from("<HHIIIHHHH", raw, 4)
+            flags, _k, ref, vs, vr, px, py, a0, ar = struct.unpack_from("<HHIIIHHhh", raw, 4)
             f.update(ref=ref, vstart=vs / 256, vrange=vr / 256, px=px, py=py,
                      astart=a0 / 10, arange=ar / 10, recolor=bool(flags & 4))
             return Element("aiguille", ident, offset, raw, f)

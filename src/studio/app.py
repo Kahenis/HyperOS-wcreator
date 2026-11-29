@@ -410,6 +410,16 @@ class EditorPage(QWidget):
         clear.clicked.connect(self._clear_face)
         brow.addWidget(clear)
         left.addLayout(brow)
+        arow = QHBoxLayout()
+        arow.addWidget(QLabel("Ajouter un widget :"))
+        add_hand = QPushButton("+ Aiguille")
+        add_hand.clicked.connect(lambda: self._add_widget("aiguille"))
+        arow.addWidget(add_hand)
+        add_dig = QPushButton("+ Chiffres")
+        add_dig.clicked.connect(lambda: self._add_widget("chiffres"))
+        arow.addWidget(add_dig)
+        arow.addStretch(1)
+        left.addLayout(arow)
         self.linked = QCheckBox("« Toujours allumé » : mêmes déplacements et masquages")
         self.linked.toggled.connect(self._linked)
         left.addWidget(self.linked)
@@ -418,13 +428,20 @@ class EditorPage(QWidget):
         body.addLayout(left)
 
         # ---- colonne réglages
+        right = QVBoxLayout()
+        self.sel_panel = QWidget()
+        self.sel_panel.setObjectName("selPanel")
+        self.sel_panel.setStyleSheet("QWidget#selPanel{background:#22232a;border:1px solid #ffb84d;border-radius:8px}")
+        right.addWidget(self.sel_panel)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         panel = QWidget()
         self.panel = QVBoxLayout(panel)
         scroll.setWidget(panel)
-        body.addWidget(scroll, 1)
+        right.addWidget(scroll, 1)
+        body.addLayout(right, 1)
         self._build_sections()
+        self._build_selection()
 
         bottom = QHBoxLayout()
         self.reset_btn = QPushButton("Tout remettre d'origine")
@@ -875,20 +892,194 @@ class EditorPage(QWidget):
             self.src_box.addItem("(non modifiable pour cet élément)" if comp else "(aucun élément sélectionné)")
         self.src_box.setEnabled(bool(choices))
         self.reset_el.setEnabled(comp is not None)
+        self._update_selection(comp)
         self._loading = False
+        self.refresh(now=True)
+
+    # ------------------------------------------------------------ sélection
+
+    def _build_selection(self):
+        lay = QVBoxLayout(self.sel_panel)
+        lay.setContentsMargins(10, 8, 10, 8)
+        self.sel_title = QLabel()
+        self.sel_title.setObjectName("sectionTitle")
+        lay.addWidget(self.sel_title)
+        # widget d'origine
+        self.orig_box = QWidget()
+        ol = QHBoxLayout(self.orig_box)
+        ol.setContentsMargins(0, 0, 0, 0)
+        ol.addWidget(QLabel("Remplacer par :"))
+        self.repl_box = QComboBox()
+        for key, label in ((None, "D'origine"), ("aiguille", "Aiguille seule"), ("chiffres", "Chiffres seuls")):
+            self.repl_box.addItem(label, key)
+        self.repl_box.currentIndexChanged.connect(self._replace_changed)
+        ol.addWidget(self.repl_box)
+        ol.addSpacing(16)
+        ol.addWidget(QLabel("Taille :"))
+        self.scale_sl = QSlider(Qt.Orientation.Horizontal)
+        self.scale_sl.setRange(50, 150)
+        self.scale_sl.setValue(100)
+        self.scale_lbl = QLabel("100 %")
+        self.scale_sl.valueChanged.connect(self._scale_changed)
+        ol.addWidget(self.scale_sl, 1)
+        ol.addWidget(self.scale_lbl)
+        lay.addWidget(self.orig_box)
+        # widget ajouté
+        self.wid_box = QWidget()
+        wl = QGridLayout(self.wid_box)
+        wl.setContentsMargins(0, 0, 0, 0)
+        wl.addWidget(QLabel("Taille :"), 0, 0)
+        self.wsize = QSlider(Qt.Orientation.Horizontal)
+        self.wsize.setRange(10, 160)
+        self.wsize_lbl = QLabel()
+        self.wsize.valueChanged.connect(lambda v: self._wset("size", v))
+        wl.addWidget(self.wsize, 0, 1, 1, 3)
+        wl.addWidget(self.wsize_lbl, 0, 4)
+        self.wstyle_lbl = QLabel("Aiguille :")
+        wl.addWidget(self.wstyle_lbl, 1, 0)
+        self.wstyle = QComboBox()
+        self.wstyle.setIconSize(QSize(40, 40))
+        self.wstyle.currentIndexChanged.connect(lambda _: self._wset("style", self.wstyle.currentData()))
+        wl.addWidget(self.wstyle, 1, 1)
+        self.wfont_lbl = QLabel("Police :")
+        wl.addWidget(self.wfont_lbl, 1, 2)
+        self.wfont = QComboBox()
+        self.wfont.setIconSize(QSize(110, 26))
+        for key in fntl.available():
+            self.wfont.addItem(QIcon(to_pixmap(fntl.sample(key, height=24))), fntl.FONTS[key][0], key)
+        self.wfont.currentIndexChanged.connect(lambda _: self._wset("font", self.wfont.currentData()))
+        wl.addWidget(self.wfont, 1, 3, 1, 2)
+        self.wicon = QCheckBox("Icône")
+        self.wicon.toggled.connect(lambda v: self._wset("icon", v))
+        wl.addWidget(self.wicon, 2, 0)
+        self.wicon_pos = QComboBox()
+        for key, label in (("gauche", "à gauche"), ("dessus", "au-dessus"), ("dessous", "en dessous")):
+            self.wicon_pos.addItem(label, key)
+        self.wicon_pos.currentIndexChanged.connect(lambda _: self._wset("icon_pos", self.wicon_pos.currentData()))
+        wl.addWidget(self.wicon_pos, 2, 1)
+        self.wticks = QCheckBox("Graduations")
+        self.wticks.toggled.connect(lambda v: self._wset("ticks", v))
+        wl.addWidget(self.wticks, 2, 2)
+        self.wsweep = QComboBox()
+        for v, label in ((360, "tour complet"), (270, "arc de 270°"), (180, "demi-cercle")):
+            self.wsweep.addItem(label, v)
+        self.wsweep.currentIndexChanged.connect(lambda _: self._wset("sweep", self.wsweep.currentData()))
+        wl.addWidget(self.wsweep, 2, 3)
+        wl.addWidget(QLabel("Couleur :"), 3, 0)
+        self.wcolor = ColorRow()
+        self.wcolor.changed.connect(lambda v: self._wset("color", v))
+        wl.addWidget(self.wcolor, 3, 1, 1, 3)
+        rm = QPushButton("Supprimer ce widget")
+        rm.clicked.connect(self._delete_widget)
+        wl.addWidget(rm, 3, 4)
+        lay.addWidget(self.wid_box)
+        self.sel_panel.setVisible(False)
+
+    def _hand_styles(self):
+        if self.wstyle.count():
+            return
+        for i in range(self.hand_gallery.count()):
+            it = self.hand_gallery.item(i)
+            key = it.data(Qt.ItemDataRole.UserRole)
+            if key != "origine":
+                self.wstyle.addItem(it.icon(), it.text(), key)
+
+    def _update_selection(self, comp):
+        if comp is None:
+            self.sel_panel.setVisible(False)
+            return
+        self.sel_panel.setVisible(True)
+        self.sel_title.setText("Sélection : " + comp["name"])
+        t = self._theme()
+        w = self.project.widget(comp["widget"]) if comp.get("widget") else None
+        self.orig_box.setVisible(w is None)
+        self.wid_box.setVisible(w is not None)
+        if w is None:
+            rep = self.project.replacement_of(t, comp)
+            self.repl_box.setCurrentIndex(0 if rep is None else (1 if rep["kind"] == "aiguille" else 2))
+            s = round(self.project.scale_of(t, comp) * 100)
+            self.scale_sl.setValue(s)
+            self.scale_lbl.setText(f"{s} %")
+            self.scale_sl.setEnabled(rep is None)
+            return
+        hand = w["kind"] == "aiguille"
+        self._hand_styles()
+        self.wsize.setRange(15, 160) if hand else self.wsize.setRange(10, 110)
+        self.wsize.setValue(int(w["size"]))
+        self.wsize_lbl.setText(f"{int(w['size'])} px")
+        for wdg in (self.wstyle_lbl, self.wstyle, self.wticks, self.wsweep):
+            wdg.setVisible(hand)
+        for wdg in (self.wfont_lbl, self.wfont, self.wicon_pos):
+            wdg.setVisible(not hand)
+        i = self.wstyle.findData(w.get("style"))
+        self.wstyle.setCurrentIndex(max(0, i))
+        i = self.wfont.findData(w.get("font"))
+        self.wfont.setCurrentIndex(max(0, i))
+        self.wicon.setChecked(bool(w.get("icon")))
+        self.wicon_pos.setCurrentIndex(max(0, self.wicon_pos.findData(w.get("icon_pos"))))
+        self.wticks.setChecked(bool(w.get("ticks")))
+        self.wsweep.setCurrentIndex(max(0, self.wsweep.findData(int(w.get("sweep") or 360))))
+        self.wcolor.set(w.get("color"))
+
+    def _wset(self, key, value):
+        if self._loading:
+            return
+        comp = self._comp(self.selected)
+        if comp is None or not comp.get("widget"):
+            return
+        w = self.project.widget(comp["widget"])
+        w[key] = value
+        if key == "size":
+            self.wsize_lbl.setText(f"{int(value)} px")
+        self.refresh()
+
+    def _replace_changed(self, _i):
+        if self._loading:
+            return
+        comp = self._comp(self.selected)
+        if comp is None or comp.get("widget"):
+            return
+        w = self.project.replace(self._theme(), comp, self.repl_box.currentData())
+        self.project.render(self._theme())                 # calcule la boîte du nouveau widget
+        self._fill_elements()
+        self._select("w:" + w["id"] if w else comp["id"])
+
+    def _scale_changed(self, v):
+        self.scale_lbl.setText(f"{v} %")
+        if self._loading:
+            return
+        comp = self._comp(self.selected)
+        if comp is not None and not comp.get("widget"):
+            self.project.set_scale(self._theme(), comp, v / 100)
+            self.refresh()
+
+    def _add_widget(self, kind):
+        if self.project is None:
+            return
+        w = self.project.new_widget(self._theme(), kind)
+        self.project.render(self._theme())
+        self._fill_elements()
+        self._select("w:" + w["id"])
+
+    def _delete_widget(self):
+        comp = self._comp(self.selected)
+        if comp is None or not comp.get("widget"):
+            return
+        self.project.delete_widget(comp["widget"])
+        self.selected = None
+        self._fill_elements()
         self.refresh(now=True)
 
     def _pick(self, cid):
         self._select(cid)
         comp = self._comp(cid)
-        self._drag_base = list(self.project.move_of(self._theme(), comp["keys"][0])) if comp else None
+        self._drag_base = self.project.get_offset(self._theme(), comp) if comp else None
 
     def _drag(self, dx, dy):
         comp = self._comp(self.selected)
         if comp is None or self._drag_base is None:
             return
-        self.project.move_component(self._theme(), comp, self._drag_base[0] + dx, self._drag_base[1] + dy,
-                                    absolute=True)
+        self.project.set_offset(self._theme(), comp, [self._drag_base[0] + dx, self._drag_base[1] + dy])
         self.refresh(now=True)
 
     def _nudge(self, dx, dy):
@@ -900,6 +1091,9 @@ class EditorPage(QWidget):
     def _hide_selected(self, hide):
         comp = self._comp(self.selected)
         if comp is None:
+            return
+        if comp.get("widget") and hide:
+            self._delete_widget()
             return
         self.project.set_hidden(self._theme(), comp, hide)
         self._fill_elements()
@@ -925,6 +1119,8 @@ class EditorPage(QWidget):
         code = self.src_box.currentData()
         if comp is not None and code is not None:
             self.project.set_comp_source(comp, int(code))
+            if comp.get("widget"):
+                self._fill_elements()
             self.refresh(now=True)
 
     def _reset_selected(self):

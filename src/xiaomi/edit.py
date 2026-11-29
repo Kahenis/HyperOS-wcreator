@@ -23,6 +23,7 @@ class Editor:
     def __init__(self, data: bytes):
         self.model = FaceModel(data)
         self.replacements = {}       # offset d'origine -> nouveaux octets
+        self.additions = []          # éléments neufs (FaceBin.build_with)
         self.header_patches = {}     # position -> octets (champs de l'en-tête)
 
     @property
@@ -92,6 +93,10 @@ class Editor:
         """Nouvelle position d'un élément de la disposition (enregistrement à `offset`)."""
         self._patch(offset, lambda b: struct.pack_into("<hh", b, 4, int(x), int(y)))
 
+    def set_layout(self, offset, ref, x, y):
+        """Élément affiché et position d'un enregistrement de disposition."""
+        self._patch(offset, lambda b: struct.pack_into("<Ihh", b, 0, int(ref), int(x), int(y)))
+
     def set_source(self, offset, code):
         """Change la donnée affichée par un élément de données (16 bits bas du premier mot)."""
         self._patch(offset, lambda b: struct.pack_into("<H", b, 0, code))
@@ -146,16 +151,21 @@ class Editor:
         model = FaceModel(self.build(update_previews=False))
         return model.render(theme)
 
+    def add(self, theme, rtype, ident, data, before=None):
+        """Ajoute un élément neuf (voir FaceBin.build_with)."""
+        self.additions.append(dict(theme=theme, rtype=rtype, ident=ident, data=bytes(data), before=before))
+
     def build(self, update_previews=True) -> bytes:
         repl = dict(self.replacements)
-        if update_previews and any(k for k in repl if self.bin.blocks[k].kind != "traductions"):
-            interim = FaceModel(self.bin.build(repl))
+        adds = getattr(self, "additions", [])
+        if update_previews and (adds or any(k for k in repl if self.bin.blocks[k].kind != "traductions")):
+            interim = FaceModel(self.bin.build_with(repl, [dict(a) for a in adds]))
             for theme, off in self.preview_offsets().items():
                 img = interim.render(theme)
                 template = self.bin.data[off:off + self.bin.blocks[off].size]
                 _, _, w, h, _ = ximg.parse_header(template)
                 repl[off] = ximg.encode(img.resize((w, h), Image.Resampling.LANCZOS), template)
-        out = bytearray(self.bin.build(repl))
+        out = bytearray(self.bin.build_with(repl, [dict(a) for a in adds]))
         for pos, raw in self.header_patches.items():
             out[pos:pos + len(raw)] = raw
         return bytes(out)

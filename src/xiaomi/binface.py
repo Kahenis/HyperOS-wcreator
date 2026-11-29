@@ -207,3 +207,105 @@ class FaceBin:
         if pos < old_end:                      # champ à l'intérieur d'un bloc
             return new_pos[last] + (pos - last)
         return pos + (new_pos[last] + new_size[last]) - old_end   # zone fixe décalée
+
+    # ------------------------------------------------- ajout d'éléments
+
+    def next_id(self, rtype, extra=()):
+        """Identifiant libre pour un nouvel élément de type `rtype` (identifiants communs à tous les thèmes)."""
+        used = [r.ident for r in self.records if r.rtype == rtype] + list(extra)
+        return (max(used) + 1) if used else 0
+
+    def build_with(self, replacements=None, additions=None) -> bytes:
+        """
+        Reconstruit le fichier en ajoutant des éléments.
+
+        additions : liste de dict(theme, rtype, ident, data, before=None). Pour
+        une disposition (rtype 0), `before` est le rang de l'enregistrement
+        d'origine devant lequel insérer (ordre d'affichage) ; sinon ajout en fin
+        de table. Les tables d'enregistrements sont réécrites et tous les
+        pointeurs recalculés ; les identifiants de disposition sont renumérotés
+        dans l'ordre de chaque thème (0, 1, 2…), comme dans les cadrans officiels.
+        """
+        replacements = replacements or {}
+        additions = additions or []
+        if not additions:
+            return self.build(replacements)
+        d = self.data
+        tables_start = self.themes_start + self.theme_count * self.theme_block_size
+        tables_end = self._tables_end()
+        first_block = min(self.blocks)
+
+        # tables : enregistrements d'origine + ajouts, par thème et par type
+        tables = {}
+        for th in self.themes:
+            for k in range(self.pair_count):
+                tables[(th.index, k)] = [("orig", r) for r in self.records if r.theme == th.index and r.pair == k]
+        for a in additions:
+            lst = tables[(a["theme"], a["rtype"])]
+            if a["rtype"] == 0 and a.get("before") is not None:
+                idx = next((i for i, (kind, r) in enumerate(lst)
+                            if kind == "orig" and self._rank(r) == a["before"]), len(lst))
+                # après les ajouts déjà placés devant ce même rang
+                while idx < len(lst) and lst[idx][0] == "new" and lst[idx][1].get("before") == a["before"]:
+                    idx += 1
+                lst.insert(idx, ("new", a))
+            else:
+                lst.append(("new", a))
+
+        out = bytearray(d[:tables_start])
+        rec_pos = []                                   # (position, entrée, rang dans la table)
+        for th in self.themes:
+            for k in range(self.pair_count):
+                lst = tables[(th.index, k)]
+                struct.pack_into("<II", out, th.pos + 8 + 8 * k, len(lst), len(out))
+                for i, entry in enumerate(lst):
+                    rec_pos.append((len(out), entry, i, k))
+                    out += bytes(RECORD_SIZE)
+        out += d[tables_end:first_block]
+
+        new_pos, new_size = {}, {}
+        cur = first_block
+        for off in sorted(self.blocks):
+            blk = self.blocks[off]
+            out += d[cur:off]
+            new_pos[off] = len(out)
+            data = replacements.get(off, d[off:off + blk.size])
+            new_size[off] = len(data)
+            out += data
+            cur = off + blk.size
+        added_pos = []
+        for a in additions:
+            added_pos.append(len(out))
+            a["_pos"] = len(out)
+            out += a["data"]
+        out += d[cur:]
+
+        for pos, (kind, x), rank, k in rec_pos:
+            if kind == "orig":
+                ident, rtype, off = x.ident, x.rtype, x.offset
+                boff, bsize = new_pos[off], new_size[off]
+            else:
+                ident, rtype = x["ident"], x["rtype"]
+                boff, bsize = x["_pos"], len(x["data"])
+            if k == 0:
+                ident = rank                           # dispositions : 0, 1, 2… dans chaque thème
+            struct.pack_into("<IIII", out, pos, (rtype << 24) | ident, 0, boff, bsize)
+
+        # pointeurs hors tables (en-tête, miniatures des thèmes, traductions) : positions inchangées
+        for off, blk in self.blocks.items():
+            for f in blk.offset_fields:
+                if f < tables_start:
+                    struct.pack_into("<I", out, f, new_pos[off])
+            if blk.kind != "miniature":
+                for f in blk.size_fields:
+                    if f < tables_start:
+                        struct.pack_into("<I", out, f, new_size[off])
+        for a in additions:
+            a.pop("_pos", None)
+        return bytes(out)
+
+    def _rank(self, rec):
+        """Rang d'un enregistrement dans sa table d'origine."""
+        th = self.themes[rec.theme]
+        count, off = th.pairs[rec.pair]
+        return (rec.pos - off) // RECORD_SIZE

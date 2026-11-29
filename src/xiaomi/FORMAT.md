@@ -155,6 +155,17 @@ et largeur (u16 × 2), puis réglages de la disposition (`0x0124` centré).
 Si la compression vaut 0, il n'y a pas de table des tailles : les images
 (palette + pixels) se suivent, à taille fixe.
 
+## Tables d'enregistrements et ajout d'éléments
+
+Chaque thème a `pair_count` paires (nombre, offset) : la paire *k* est la table
+des enregistrements de type *k* (0 disposition, 2 image, 3 liste, 7 donnée,
+9 groupe…). Les tables se suivent (thème 0, puis 1…) juste avant les blocs.
+Les identifiants d'image, de liste, de donnée et de groupe sont communs à tous
+les thèmes ; ceux de disposition repartent de 0 dans chaque thème et suivent
+l'ordre d'affichage. Ajouter un élément = réécrire les tables (nouvelles
+paires), puis décaler blocs et pointeurs ; les nouveaux blocs vont en fin de
+fichier. Les angles des aiguilles de donnée (octets 28 et 30) sont signés.
+
 ## Reste à faire
 
 Champs inconnus de l'en-tête (0x04–0x1F, 0x6C–0x7F, table des couleurs),
