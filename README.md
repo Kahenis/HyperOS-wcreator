@@ -25,6 +25,10 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.7.1
+- **Renommer** une création (clic droit dans « Mes créations ») : nom sur la montre (33 langues), nom du
+  fichier et projet ; même identifiant, donc le cadran renvoyé remplace l'ancien sur la montre.
+
 ### v0.7.0 — widgets validés sur la montre
 - **Ordre des blocs officiel** à la reconstruction : dispositions de chaque thème contiguës, puis chaque élément
   neuf rangé après les derniers de son type. Avant, la montre installait le cadran mais ignorait les ajouts.

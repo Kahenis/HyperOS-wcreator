@@ -1024,3 +1024,30 @@ def thumbnail(data: bytes):
     return img, names.get("fr_FR") or names.get("en_US") or fb.face_id, fb.face_id
 
 
+
+
+def rename_creation(creations_dir, path, new_name):
+    """
+    Renomme une création : nom affiché sur la montre (33 langues), nom du fichier
+    et projet enregistré. L'identifiant ne change pas. Renvoie le nouveau chemin.
+    """
+    with open(path, "rb") as f:
+        data = f.read()
+    ed = Editor(data)
+    ed.set_name(new_name)
+    out = ed.build(update_previews=False)
+    new_path = os.path.join(os.path.dirname(path), safe_filename(new_name) + ".face")
+    tmp = new_path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(out)
+    os.replace(tmp, new_path)
+    if os.path.abspath(new_path) != os.path.abspath(path):
+        os.remove(path)
+    face_id = ed.bin.face_id
+    proj = read_project(creations_dir, face_id)
+    if proj:
+        proj["file"] = os.path.basename(new_path)
+        proj.setdefault("settings", {})["name"] = new_name
+        with open(os.path.join(project_dir(creations_dir, face_id), "projet.json"), "w", encoding="utf-8") as f:
+            json.dump(proj, f, ensure_ascii=False, indent=1)
+    return new_path
