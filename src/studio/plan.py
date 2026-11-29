@@ -28,6 +28,9 @@ from xiaomi.model import ref_split
 PERCENT = (0x4108, 0x2110, 0x2310, 0x3128)
 HAND_SOURCES = [0x4108, 0x2110, 0x2310, 0x3128, 0x2208]
 DIGIT_SOURCES = [0x2108, 0x2208, 0x2308, 0x4108, 0x2110, 0x2310, 0x3128, 0x4208]
+# Comme dans les cadrans officiels, ces données ont 11 images de chiffres : la 11e (« - ») sert
+# quand la valeur n'est pas disponible (cœur pas encore mesuré, altitude inconnue…).
+WITH_DASH = {0x2208, 0x4208, 0x3128, 0x3120, 0x31D0}
 DIGITS = {0x2108: 5, 0x2208: 3, 0x2308: 4, 0x4108: 3, 0x2110: 3, 0x2310: 3, 0x3128: 3, 0x4208: 4}
 SWEEPS = {360: (0, 360), 270: (-135, 270), 180: (-90, 180)}
 
@@ -167,8 +170,9 @@ class Plan:
         src = w["source"]
         n = DIGITS.get(src, 3)
         fw = max(4, round(h * 0.68))
-        frames = self.p._memo(("w-chiffres", font, h, w.get("color")),
-                              lambda: fnt.glyphs(font, (fw, h), color, "0123456789"))
+        chars = "0123456789-" if src in WITH_DASH else "0123456789"
+        frames = self.p._memo(("w-chiffres", font, h, w.get("color"), chars),
+                              lambda: fnt.glyphs(font, (fw, h), color, chars))
         lst = self.frames(theme, frames)
         unit_ref, unit_w = 0, 0
         if src in PERCENT:
