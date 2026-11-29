@@ -33,7 +33,8 @@ TIME_DIGITS = {0x1108, 0x1110}
 DEFAULTS = {
     "name": "",
     "background": {"mode": "origine", "color": "#1a4dc1", "dark": None, "style": "radial",
-                   "photo": None, "zoom": 1.0, "dx": 0.0, "dy": 0.0, "dial": None},
+                   "photo": None, "zoom": 1.0, "dx": 0.0, "dy": 0.0, "dial": None,
+                   "bzoom": 1.0, "bdx": 0.0, "bdy": 0.0},
     "hands": {"style": "origine", "color": None, "seconds_color": None, "seconds_style": "assortie",
               "scale_h": 1.0, "scale_m": 1.0, "scale_s": 1.0},
     "digits": {"font": None, "color": None, "time": True, "others": True},
@@ -653,11 +654,14 @@ class FaceProject:
         self.pads = {}
         # fond
         b = s["background"]
-        if b["mode"] != "origine":
+        zoomed = b["mode"] not in ("photo", "noir") and float(b.get("bzoom", 1.0)) > 1.001
+        if b["mode"] != "origine" or zoomed:
             for el in self.backgrounds:
                 size = (el.fields["w"], el.fields["h"])
                 key = ("fond", el.offset, json.dumps(b, sort_keys=True))
-                if b["mode"] == "teinte":
+                if b["mode"] == "origine":
+                    fn = lambda el=el: self._orig_image(el)
+                elif b["mode"] == "teinte":
                     fn = lambda el=el: bg.colorize_background(self._orig_image(el), _col(b["color"]), _col(b["dark"]))
                 elif b["mode"] == "genere":
                     fn = lambda size=size: bg.make(b["style"], _col(b["color"]), _col(b["dark"]), size=size[0]).resize(size)
@@ -669,6 +673,8 @@ class FaceProject:
                     fn = lambda size=size: bg.fit_photo(b["photo"], size, b["zoom"], b["dx"], b["dy"])
                 else:
                     continue
+                if zoomed:
+                    fn = lambda fn=fn: bg.zoom_crop(fn(), float(b["bzoom"]), float(b.get("bdx", 0)), float(b.get("bdy", 0)))
                 out[el.offset] = self._memo(key, fn)
         # aiguilles
         h = s["hands"]
@@ -776,6 +782,7 @@ class FaceProject:
     def is_modified(self):
         s = self.settings
         return (s["name"] != self.original_name or s["background"]["mode"] != "origine"
+                or float(s["background"].get("bzoom", 1.0)) > 1.001
                 or s["hands"]["style"] != "origine" or s["hands"]["color"] or s["hands"]["seconds_color"]
                 or s["hands"].get("seconds_style", "assortie") != "assortie"
                 or any(abs(s["hands"].get(k, 1.0) - 1) > 1e-3 for k in ("scale_h", "scale_m", "scale_s"))

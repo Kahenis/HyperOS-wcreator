@@ -171,6 +171,20 @@ def dial_image(key, size):
     return out
 
 
+def zoom_crop(img, zoom, dx=0.0, dy=0.0):
+    """
+    Agrandit un fond et n'en garde que la zone choisie, à la même taille :
+    zoom ≥ 1, décalages -1..1 (de bord à bord de la zone disponible).
+    """
+    w, h = img.size
+    zoom = max(1.0, zoom)
+    cw, ch = w / zoom, h / zoom
+    cx = w / 2 + max(-1.0, min(1.0, dx)) * (w - cw) / 2
+    cy = h / 2 + max(-1.0, min(1.0, dy)) * (h - ch) / 2
+    box = (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2)
+    return img.convert("RGBA").resize((w, h), Image.Resampling.LANCZOS, box=box)
+
+
 def fit_photo(path_or_img, size, zoom=1.0, dx=0.0, dy=0.0):
     """Recadre une photo pour remplir exactement `size` (zoom ≥ 1, décalage -1..1)."""
     img = path_or_img if isinstance(path_or_img, Image.Image) else Image.open(path_or_img)

@@ -364,6 +364,8 @@ class EditorPage(QWidget):
         self.preview.released.connect(lambda: self.refresh(now=True))
         self.preview.nudged.connect(self._nudge)
         self.preview.delete.connect(lambda: self._hide_selected(True))
+        self.preview.bg_dragged.connect(self._bg_drag)
+        self.preview.wheel.connect(self._bg_wheel)
         left.addWidget(self.preview)
         row = QHBoxLayout()
         self.theme_box = QComboBox()
@@ -425,6 +427,7 @@ class EditorPage(QWidget):
         left.addWidget(self.linked)
         self.selected = None
         self._drag_base = None
+        self._bg_base = None
         body.addLayout(left)
 
         # ---- colonne réglages
@@ -547,6 +550,36 @@ class EditorPage(QWidget):
         self.photo_row = QWidget()
         self.photo_row.setLayout(prow)
         self.sec_bg.add(self.photo_row)
+        zrow = QHBoxLayout()
+        zrow.addWidget(QLabel("Zoom du fond"))
+        self.bzoom = QSlider(Qt.Orientation.Horizontal)
+        self.bzoom.setRange(100, 250)
+        self.bzoom_lbl = QLabel("100 %")
+        self.bzoom.valueChanged.connect(lambda v: (self.bzoom_lbl.setText(f"{v} %"),
+                                                   self._set("background", "bzoom", v / 100)))
+        zrow.addWidget(self.bzoom, 2)
+        zrow.addWidget(self.bzoom_lbl)
+        zrow.addWidget(QLabel("↔"))
+        self.bdx = QSlider(Qt.Orientation.Horizontal)
+        self.bdx.setRange(-100, 100)
+        self.bdx.valueChanged.connect(lambda v: self._set("background", "bdx", v / 100))
+        zrow.addWidget(self.bdx, 1)
+        zrow.addWidget(QLabel("↕"))
+        self.bdy = QSlider(Qt.Orientation.Horizontal)
+        self.bdy.setRange(-100, 100)
+        self.bdy.valueChanged.connect(lambda v: self._set("background", "bdy", v / 100))
+        zrow.addWidget(self.bdy, 1)
+        recenter = QPushButton("Recentrer")
+        recenter.setObjectName("chip")
+        recenter.clicked.connect(self._bg_recenter)
+        zrow.addWidget(recenter)
+        self.zoom_row = QWidget()
+        self.zoom_row.setLayout(zrow)
+        self.sec_bg.add(self.zoom_row)
+        zh = QLabel("Astuce : dans l'aperçu, glissez sur une zone vide pour déplacer le fond, molette pour zoomer.")
+        zh.setObjectName("hint")
+        self.zoom_hint = zh
+        self.sec_bg.add(zh)
         P.addWidget(self.sec_bg)
 
         # aiguilles
@@ -688,6 +721,9 @@ class EditorPage(QWidget):
         self.bg_gallery.select(b["style"])
         self.dial_gallery.select(b.get("dial"))
         self.zoom.setValue(int(b["zoom"] * 100))
+        self.bzoom.setValue(round(float(b.get("bzoom", 1.0)) * 100))
+        self.bdx.setValue(round(float(b.get("bdx", 0.0)) * 100))
+        self.bdy.setValue(round(float(b.get("bdy", 0.0)) * 100))
         self.dx.setValue(int(b["dx"] * 100))
         self.dy.setValue(int(b["dy"] * 100))
         self._bg_widgets()
@@ -713,6 +749,8 @@ class EditorPage(QWidget):
         self.dial_gallery.setVisible(mode == "cadran")
         self.dial_folder_btn.setVisible(mode == "cadran")
         self.photo_row.setVisible(mode == "photo")
+        self.zoom_row.setVisible(mode not in ("photo", "noir"))
+        self.zoom_hint.setVisible(mode not in ("photo", "noir"))
         self.bg_hint.setText({
             "origine": "Le fond d'origine est conservé.",
             "noir": "Le fond d'origine est supprimé : écran noir sous les éléments.",
@@ -1070,10 +1108,48 @@ class EditorPage(QWidget):
         self._fill_elements()
         self.refresh(now=True)
 
+    def _bg_sync(self):
+        b = self.project.settings["background"]
+        self._loading = True
+        self.bzoom.setValue(round(b["bzoom"] * 100))
+        self.bdx.setValue(round(b["bdx"] * 100))
+        self.bdy.setValue(round(b["bdy"] * 100))
+        self._loading = False
+        self.refresh()
+
+    def _bg_drag(self, dx, dy):
+        """Glisser sur une zone vide : le fond suit la souris (s'il est agrandi)."""
+        b = self.project.settings["background"] if self.project else None
+        if b is None or b["mode"] in ("photo", "noir") or self._bg_base is None:
+            return
+        z = max(1.0, float(b.get("bzoom", 1.0)))
+        if z <= 1.001:
+            return
+        room = 480 * (1 - 1 / z) / 2 * z                 # pixels d'écran pour aller d'un bord à l'autre
+        b["bdx"] = max(-1.0, min(1.0, self._bg_base[0] - dx / room))
+        b["bdy"] = max(-1.0, min(1.0, self._bg_base[1] - dy / room))
+        self._bg_sync()
+
+    def _bg_wheel(self, steps):
+        if self.project is None or self.selected is not None:
+            return
+        b = self.project.settings["background"]
+        if b["mode"] in ("photo", "noir"):
+            return
+        b["bzoom"] = max(1.0, min(2.5, round(float(b.get("bzoom", 1.0)) + 0.1 * steps, 2)))
+        self._bg_sync()
+
+    def _bg_recenter(self):
+        b = self.project.settings["background"]
+        b.update(bzoom=1.0, bdx=0.0, bdy=0.0)
+        self._bg_sync()
+
     def _pick(self, cid):
         self._select(cid)
         comp = self._comp(cid)
         self._drag_base = self.project.get_offset(self._theme(), comp) if comp else None
+        b = self.project.settings["background"]
+        self._bg_base = (float(b.get("bdx", 0.0)), float(b.get("bdy", 0.0))) if not comp else None
 
     def _drag(self, dx, dy):
         comp = self._comp(self.selected)

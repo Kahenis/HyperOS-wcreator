@@ -153,6 +153,8 @@ class FacePreview(QLabel):
     released = pyqtSignal()
     nudged = pyqtSignal(int, int)
     delete = pyqtSignal()
+    bg_dragged = pyqtSignal(int, int)  # glisser sur une zone vide : déplace le fond
+    wheel = pyqtSignal(int)            # crans de molette
 
     def __init__(self, size=420, face=480, parent=None):
         super().__init__(parent)
@@ -176,21 +178,29 @@ class FacePreview(QLabel):
         cid = self.hit(x, y)
         self.picked.emit(cid)
         self._press = (x, y) if cid else None
-        if cid:
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        self._bg = None if cid else (x, y)
+        self.setCursor(Qt.CursorShape.ClosedHandCursor if cid else Qt.CursorShape.SizeAllCursor)
 
     def mouseMoveEvent(self, ev):
         x, y = self._face(ev)
         if self._press and ev.buttons() & Qt.MouseButton.LeftButton:
             self.dragged.emit(round(x - self._press[0]), round(y - self._press[1]))
+        elif getattr(self, "_bg", None) and ev.buttons() & Qt.MouseButton.LeftButton:
+            self.bg_dragged.emit(round(x - self._bg[0]), round(y - self._bg[1]))
         else:
             self.setCursor(Qt.CursorShape.OpenHandCursor if self.hit(x, y) else Qt.CursorShape.ArrowCursor)
 
     def mouseReleaseEvent(self, ev):
-        if self._press:
+        if self._press or getattr(self, "_bg", None):
             self._press = None
+            self._bg = None
             self.released.emit()
         self.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def wheelEvent(self, ev):
+        steps = round(ev.angleDelta().y() / 120)
+        if steps:
+            self.wheel.emit(steps)
 
     def keyPressEvent(self, ev):
         step = 10 if ev.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
