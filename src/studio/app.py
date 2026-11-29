@@ -1257,6 +1257,21 @@ class EditorPage(QWidget):
 
     # ------------------------------------------------------------ export
 
+    def _ask_name(self, send):
+        """Fenêtre « Nom du cadran » avant l'enregistrement ou l'envoi ; False si annulé."""
+        d = NameDialog(self.project, self.win.cfg["creations_dir"], send, self)
+        if d.exec() != QDialog.DialogCode.Accepted:
+            return False
+        name, new_copy = d.result_value
+        if new_copy:
+            self.project.face_id = pj.new_face_id()
+        self.project.settings["name"] = name
+        self._loading = True
+        self.name_edit.setText(name)
+        self._loading = False
+        self.title.setText(name)
+        return True
+
     def save(self, send):
         cfg = self.win.cfg
         if send and not cfg.get("send_dir"):
@@ -1265,6 +1280,8 @@ class EditorPage(QWidget):
             self.win.open_settings()
             if not cfg.get("send_dir"):
                 return
+        if not self._ask_name(send):
+            return
         dlg = QProgressDialog("Compilation du cadran au format Xiaomi…", None, 0, 100, self)
         dlg.setWindowTitle("HyperOS-wcreator")
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
@@ -1305,6 +1322,97 @@ class EditorPage(QWidget):
             QMessageBox.warning(self, "HyperOS-wcreator", f"L'opération a échoué :\n{msg}")
 
         run_task(self, work, done, failed, on_progress)
+
+
+class NameDialog(QDialog):
+    """Nom du cadran (montre et fichier) ; pour une création existante : mise à jour ou nouvelle création."""
+
+    def __init__(self, project, creations_dir, send, parent=None):
+        super().__init__(parent)
+        self.project, self.dir = project, creations_dir
+        self.result_value = None
+        self.setWindowTitle("Envoyer à la montre" if send else "Enregistrer dans mes créations")
+        self.setMinimumWidth(520)
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel("<b>Nom du cadran</b>"))
+        hint = QLabel("Affiché dans la liste des cadrans de la montre (toutes les langues) et utilisé pour le "
+                      "nom du fichier .face.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        self.edit = QLineEdit(project.settings["name"] or project.original_name)
+        self.edit.setMaxLength(40)
+        self.edit.selectAll()
+        self.edit.textChanged.connect(self._check)
+        lay.addWidget(self.edit)
+        self.warn = QLabel()
+        self.warn.setWordWrap(True)
+        self.warn.setStyleSheet("color:#ffb84d")
+        lay.addWidget(self.warn)
+        self.suggest = QPushButton()
+        self.suggest.setObjectName("chip")
+        self.suggest.clicked.connect(lambda: self.edit.setText(self._free_name(self.edit.text())))
+        lay.addWidget(self.suggest, 0, Qt.AlignmentFlag.AlignLeft)
+        self.existing = pj.read_project(creations_dir, project.face_id) is not None
+        self.update_rb = QRadioButton("Mettre à jour la création (remplace l'ancienne version sur la montre)")
+        self.copy_rb = QRadioButton("Enregistrer comme nouvelle création (les deux cadrans coexistent)")
+        self.update_rb.setChecked(True)
+        for rb in (self.update_rb, self.copy_rb):
+            rb.setVisible(self.existing)
+            rb.toggled.connect(lambda _: self._check(self.edit.text()))
+            lay.addWidget(rb)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Envoyer" if send else "Enregistrer")
+        bb.button(QDialogButtonBox.StandardButton.Cancel).setText("Annuler")
+        bb.accepted.connect(self._accept)
+        bb.rejected.connect(self.reject)
+        self.ok = bb.button(QDialogButtonBox.StandardButton.Ok)
+        lay.addWidget(bb)
+        self._check(self.edit.text())
+
+    def _owner(self, name):
+        """Identifiant du cadran qui occupe déjà « name.face » dans mes créations (None si libre)."""
+        path = os.path.join(self.dir, pj.safe_filename(name) + ".face")
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, "rb") as f:
+                return f.read(0x48)[0x28:0x48].split(b"\0")[0].decode("ascii", "replace")
+        except OSError:
+            return "?"
+
+    def _taken(self, name):
+        owner = self._owner(name)
+        mine = self.project.face_id if not self.copy_rb.isChecked() else None
+        return owner is not None and owner != mine
+
+    def _free_name(self, name):
+        base = name.strip() or "cadran"
+        n = 2
+        while self._taken(f"{base} ({n})"):
+            n += 1
+        return f"{base} ({n})"
+
+    def _check(self, text):
+        name = text.strip()
+        self.ok.setEnabled(bool(name))
+        if name and self._taken(name):
+            self.warn.setText(f"Une autre création s'appelle déjà « {name} ». Elle serait écrasée.")
+            self.suggest.setText(f"Utiliser « {self._free_name(name)} »")
+            self.warn.setVisible(True)
+            self.suggest.setVisible(True)
+        else:
+            self.warn.setVisible(False)
+            self.suggest.setVisible(False)
+
+    def _accept(self):
+        name = self.edit.text().strip()
+        if not name:
+            return
+        if self._taken(name):
+            name = self._free_name(name)       # jamais d'écrasement d'une autre création
+        self.result_value = (name, self.existing and self.copy_rb.isChecked())
+        self.accept()
 
 
 # =====================================================================  fenêtre
