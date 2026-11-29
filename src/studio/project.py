@@ -20,6 +20,8 @@ from PIL import Image
 from studio.library import backgrounds as bg
 from studio.library import fonts as fnt
 from studio.library import hands as hnd
+from studio import plan as pl
+from xiaomi import create as cr
 from xiaomi.edit import Editor
 from xiaomi.model import FaceModel, ref_split
 from xiaomi.sources import label as source_label
@@ -37,7 +39,9 @@ DEFAULTS = {
     "digits": {"font": None, "color": None, "time": True, "others": True},
     "decor": {"color": None},
     # disposition : déplacements, éléments masqués, données changées
-    "layout": {"linked": True, "moves": {}, "hidden": [], "sources": {}},
+    "layout": {"linked": True, "moves": {}, "hidden": [], "sources": {}, "scales": {}},
+    # widgets ajoutés (aiguille seule, chiffres seuls)
+    "widgets": [],
 }
 
 PERCENT_SOURCES = [0x4108, 0x2110, 0x2310, 0x3128]
@@ -60,6 +64,21 @@ class PreviewModel(FaceModel):
 
     def place(self, theme, index, ref, x, y):
         return self.placer(theme, index, ref, x, y) if self.placer else (x, y)
+
+    def render(self, theme=0, size=(480, 480)):
+        planner = getattr(self, "planner", None)
+        if planner is None:
+            return super().render(theme, size)
+        items, extra = planner(theme)
+        self.objects.update(extra)
+        try:
+            canvas = Image.new("RGBA", size, (0, 0, 0, 255))
+            for ref, x, y in items:
+                self.draw(canvas, ref, x, y)
+        finally:
+            for k in extra:
+                self.objects.pop(k, None)
+        return canvas
 
     def hand_pad(self, ref):
         ident, rtype = ref_split(ref)
@@ -224,6 +243,10 @@ class FaceProject:
         return out
 
     def components(self, theme):
+        """Composants d'origine du thème + widgets ajoutés qui y apparaissent."""
+        return self._orig_components(theme) + self._widget_components(theme)
+
+    def _orig_components(self, theme):
         """
         Regroupe les éléments en composants déplaçables : un disque (image de
         40 à 260 px) et tout ce dont le centre tombe dedans forment un compteur.
@@ -318,6 +341,156 @@ class FaceProject:
         cache[theme] = comps
         return comps
 
+    # ------------------------------------------------------- widgets ajoutés
+
+    def aod_of(self, theme):
+        th = self.model.bin.themes
+        return theme + 1 if theme + 1 < len(th) and th[theme + 1].is_aod and not th[theme].is_aod else None
+
+    def widget_scope(self, w):
+        out = [w["theme"]]
+        a = self.aod_of(w["theme"])
+        if a is not None and self.settings["layout"]["linked"]:
+            out.append(a)
+        return out
+
+    def widget(self, wid):
+        return next((w for w in self.settings["widgets"] if w["id"] == wid), None)
+
+    def _widget_name(self, w):
+        kind = "Aiguille" if w["kind"] == "aiguille" else "Chiffres"
+        return f"{kind} – {source_label(w['source']).lower()}"
+
+    def _widget_components(self, theme):
+        out = []
+        for w in self.settings["widgets"]:
+            if theme not in self.widget_scope(w):
+                continue
+            out.append({"id": "w:" + w["id"], "name": self._widget_name(w), "keys": [], "widget": w["id"],
+                        "bbox": self._widget_box(w), "change": "widget", "data": [], "is_time": False})
+        return out
+
+    def _widget_box(self, w):
+        box = self.__dict__.get("_wboxes", {}).get(w["id"])
+        if box:
+            return box
+        r = w["size"] + 8 if w["kind"] == "aiguille" else w["size"]
+        return (w["cx"] - r, w["cy"] - r, 2 * r, 2 * r)
+
+    def new_widget(self, theme, kind, **kw):
+        import uuid
+        w = dict(pl.WIDGET_DEFAULT)
+        w.update(kind=kind, theme=theme, id=uuid.uuid4().hex[:8])
+        if kind == "chiffres":
+            w.update(size=34, icon_pos="gauche", source=0x2108)
+        w.update(kw)
+        self.settings["widgets"].append(w)
+        return w
+
+    def delete_widget(self, wid):
+        self.settings["widgets"] = [w for w in self.settings["widgets"] if w["id"] != wid]
+
+    def replacement_of(self, theme, comp):
+        return next((w for w in self.settings["widgets"]
+                     if w.get("replaces") == comp["id"] and w["theme"] == theme), None)
+
+    def replace(self, theme, comp, kind):
+        """Remplace un widget d'origine par une aiguille seule / des chiffres seuls (kind None : d'origine)."""
+        old = self.replacement_of(theme, comp)
+        if old is not None:
+            self.delete_widget(old["id"])
+        if kind is None:
+            self.set_hidden(theme, comp, False)
+            return None
+        self.set_hidden(theme, comp, True)
+        x, y, w, h = self.comp_bbox(theme, comp)
+        src = self.comp_source(comp)
+        choices = pl.HAND_SOURCES if kind == "aiguille" else pl.DIGIT_SOURCES
+        if src not in choices:
+            srcs = [d.fields.get("_src0", d.fields["source"]) for d in comp["data"]]
+            src = next((c for c in srcs if c in choices), choices[0])
+        size = max(20, round(min(w, h) * 0.40)) if kind == "aiguille" else max(16, min(48, round(min(w, h) * 0.28)))
+        return self.new_widget(theme, kind, cx=round(x + w / 2), cy=round(y + h / 2), size=size,
+                               source=src, replaces=comp["id"])
+
+    def scale_of(self, theme, comp):
+        sc = self.settings["layout"]["scales"]
+        return float(sc.get(f"t{theme}:{comp['id']}", sc.get(comp["id"], 1.0)))
+
+    def set_scale(self, theme, comp, s):
+        sc = self.settings["layout"]["scales"]
+        for k in (comp["id"], f"t{theme}:{comp['id']}"):
+            sc.pop(k, None)
+        if abs(s - 1) > 1e-3:
+            sc[self._lkey(theme, comp["id"])] = round(s, 3)
+
+    def get_offset(self, theme, comp):
+        if comp.get("widget"):
+            w = self.widget(comp["widget"])
+            return [w["cx"], w["cy"]]
+        return list(self.move_of(theme, comp["keys"][0]))
+
+    def set_offset(self, theme, comp, pos):
+        if comp.get("widget"):
+            w = self.widget(comp["widget"])
+            box = self.__dict__.get("_wboxes", {}).pop(w["id"], None)
+            if box:                                   # la boîte suit en attendant le prochain rendu
+                self._wboxes[w["id"]] = (box[0] + pos[0] - w["cx"], box[1] + pos[1] - w["cy"], box[2], box[3])
+            w["cx"], w["cy"] = int(pos[0]), int(pos[1])
+        else:
+            self.move_component(theme, comp, pos[0], pos[1], absolute=True)
+
+    # ------------------------------------------------------------- plan
+
+    def _plan(self):
+        """Éléments neufs : widgets ajoutés et widgets d'origine mis à l'échelle."""
+        p = pl.Plan(self)
+        for theme in self.model.layouts:
+            ents = self.entries(theme)
+            before = next((e["index"] for e in ents if any(
+                d.kind == "aiguille" and d.fields["source"] in TIME_HANDS for d in e["data"])), None)
+            for w in self.settings["widgets"]:
+                if w.get("hidden") or theme not in self.widget_scope(w):
+                    continue
+                box = p.widget(theme, w, before)
+                if theme == w["theme"]:
+                    p.bboxes[w["id"]] = box
+            for comp in self._orig_components(theme):
+                s = self.scale_of(theme, comp)
+                if abs(s - 1) < 1e-3 or self.comp_hidden(theme, comp):
+                    continue
+                bx, by, bw, bh = self.comp_bbox(theme, comp)
+                cx, cy = bx + bw / 2, by + bh / 2
+                for key in comp["keys"]:
+                    e = next((e for e in ents if e["key"] == key), None)
+                    if e is None or self.hidden(theme, key):
+                        continue
+                    dx, dy = self.move_of(theme, key)
+                    nref = p.scaled(theme, e["ref"], s)
+                    p.retarget[(theme, e["index"])] = (nref, round(cx + (e["x"] + dx - cx) * s),
+                                                      round(cy + (e["y"] + dy - cy) * s))
+        self._wboxes = dict(p.bboxes)
+        return p
+
+    def _items(self, theme, p):
+        """Disposition finale d'un thème : (ref, x, y) dans l'ordre d'affichage."""
+        ents = self.entries(theme)
+        extra = sorted(p.extra.get(theme, []), key=lambda t: len(ents) if t[0] is None else t[0])
+        out, j = [], 0
+        for e in ents:
+            while j < len(extra) and extra[j][0] is not None and extra[j][0] <= e["index"]:
+                out.append(extra[j][1:])
+                j += 1
+            if self.hidden(theme, e["key"]):
+                continue
+            if (theme, e["index"]) in p.retarget:
+                out.append(p.retarget[(theme, e["index"])])
+            else:
+                dx, dy = self.move_of(theme, e["key"])
+                out.append((e["ref"], e["x"] + dx, e["y"] + dy))
+        out.extend(t[1:] for t in extra[j:])
+        return out
+
     def _lkey(self, theme, key):
         return key if self.settings["layout"]["linked"] else f"t{theme}:{key}"
 
@@ -330,6 +503,10 @@ class FaceProject:
         return f"t{theme}:{key}" in hid or key in hid
 
     def move_component(self, theme, comp, dx, dy, absolute=False):
+        if comp.get("widget"):
+            cur = self.get_offset(theme, comp)
+            self.set_offset(theme, comp, [dx, dy] if absolute else [cur[0] + dx, cur[1] + dy])
+            return
         mv = self.settings["layout"]["moves"]
         for k in comp["keys"]:
             cur = [0, 0] if absolute else self.move_of(theme, k)
@@ -341,6 +518,9 @@ class FaceProject:
                 mv[lk] = new
 
     def set_hidden(self, theme, comp, hide):
+        if comp.get("widget"):
+            self.widget(comp["widget"])["hidden"] = bool(hide)
+            return
         hid = self.settings["layout"]["hidden"]
         for k in comp["keys"]:
             for lk in (self._lkey(theme, k), k, f"t{theme}:{k}"):
@@ -350,9 +530,18 @@ class FaceProject:
                 hid.append(self._lkey(theme, k))
 
     def comp_hidden(self, theme, comp):
+        if comp.get("widget"):
+            return bool(self.widget(comp["widget"]).get("hidden"))
         return all(self.hidden(theme, k) for k in comp["keys"])
 
     def reset_component(self, theme, comp):
+        if comp.get("widget"):
+            self.widget(comp["widget"])["hidden"] = False
+            return
+        old = self.replacement_of(theme, comp)
+        if old is not None:
+            self.delete_widget(old["id"])
+        self.set_scale(theme, comp, 1.0)
         self.set_hidden(theme, comp, False)
         for k in comp["keys"]:
             for lk in (k, f"t{theme}:{k}"):
@@ -361,11 +550,20 @@ class FaceProject:
             self.settings["layout"]["sources"].pop(str(d.ident), None)
 
     def comp_bbox(self, theme, comp):
+        if comp.get("widget"):
+            return self._widget_box(self.widget(comp["widget"]))
         x, y, w, h = comp["bbox"]
+        s = self.scale_of(theme, comp)
+        if abs(s - 1) > 1e-3:
+            cx, cy = x + w / 2, y + h / 2
+            x, y, w, h = cx - w * s / 2, cy - h * s / 2, w * s, h * s
         dx, dy = self.move_of(theme, comp["keys"][0])
         return (x + dx, y + dy, w, h)
 
     def source_choices(self, comp):
+        if comp.get("widget"):
+            w = self.widget(comp["widget"])
+            return pl.HAND_SOURCES if w["kind"] == "aiguille" else pl.DIGIT_SOURCES
         if comp["change"] == "pourcentage":
             return PERCENT_SOURCES
         if comp["change"] == "nombre":
@@ -373,12 +571,17 @@ class FaceProject:
         return []
 
     def comp_source(self, comp):
+        if comp.get("widget"):
+            return self.widget(comp["widget"])["source"]
         if not comp["data"]:
             return None
         d = comp["data"][0]
         return int(self.settings["layout"]["sources"].get(str(d.ident), d.fields.get("_src0", d.fields["source"])))
 
     def set_comp_source(self, comp, code):
+        if comp.get("widget"):
+            self.widget(comp["widget"])["source"] = int(code)
+            return
         src = self.settings["layout"]["sources"]
         for d in comp["data"]:
             orig = d.fields.get("_src0", d.fields["source"])
@@ -540,8 +743,10 @@ class FaceProject:
     def render(self, theme=0, clock=None):
         self.model.overrides = self.overrides()
         self.model.pads = dict(self.pads)
-        self.model.placer = self._placer()
         self._apply_sources()
+        p = self._plan()
+        self.model.overrides.update(p.images)
+        self.model.planner = lambda t: (self._items(t, p), p.objects)
         self.model.clock = clock
         return self.model.render(theme)
 
@@ -566,6 +771,7 @@ class FaceProject:
         linked = self.settings["layout"]["linked"]
         self.settings["layout"] = copy.deepcopy(DEFAULTS["layout"])
         self.settings["layout"]["linked"] = linked
+        self.settings["widgets"] = []
 
     def is_modified(self):
         s = self.settings
@@ -574,21 +780,34 @@ class FaceProject:
                 or s["hands"].get("seconds_style", "assortie") != "assortie"
                 or any(abs(s["hands"].get(k, 1.0) - 1) > 1e-3 for k in ("scale_h", "scale_m", "scale_s"))
                 or s["digits"]["font"] or s["digits"]["color"] or s["decor"]["color"]
-                or s["layout"]["moves"] or s["layout"]["hidden"] or s["layout"]["sources"])
+                or s["layout"]["moves"] or s["layout"]["hidden"] or s["layout"]["sources"]
+                or s["layout"].get("scales") or s["widgets"])
 
     # ------------------------------------------------------------ export
 
     def build(self, progress=None) -> bytes:
         ed = Editor(self.original)
         ov = self.overrides()
+        self.model.overrides = dict(ov)
+        self.model.pads = dict(self.pads)
+        self._apply_sources()
+        p = self._plan()
         for theme in self.model.layouts:
             for e in self.entries(theme):
                 if self.hidden(theme, e["key"]):
                     ed.move_layout(e["offset"], OFFSCREEN, OFFSCREEN)
+                elif (theme, e["index"]) in p.retarget:
+                    ref, x, y = p.retarget[(theme, e["index"])]
+                    ed.set_layout(e["offset"], ref, x, y)
                 else:
                     dx, dy = self.move_of(theme, e["key"])
                     if dx or dy:
                         ed.move_layout(e["offset"], e["x"] + dx, e["y"] + dy)
+        for b in p.blocks:
+            ed.add(b["theme"], b["rtype"], b["ident"], b["make"]())
+        for theme, items in p.extra.items():
+            for before, ref, x, y in items:
+                ed.add(theme, 0, 0, cr.layout_block(ref, x, y), before)
         for ident, code in self.settings["layout"]["sources"].items():
             el = self.model.objects.get((7, int(ident)))
             if el is not None:

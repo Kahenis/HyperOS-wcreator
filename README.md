@@ -25,6 +25,17 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.6.0 — mode expert, second volet
+- **Ajout d'éléments au fichier** (`FaceBin.build_with`, `xiaomi/create.py`) : tables d'enregistrements
+  réécrites, identifiants libres, dispositions renumérotées par thème, insertion sous les aiguilles de l'heure.
+- **Remplacer un widget d'origine** par une *aiguille seule* (style dessiné ou de la bibliothèque, couleur,
+  taille, tour complet / 270° / 180°, graduations) ou des *chiffres seuls* (36 polices, couleur, taille, « % »
+  pour les pourcentages), avec ou sans **icône** (pas, batterie, cœur, calories, humidité, altitude).
+- **Ajouter un widget** n'importe où, même sur un cadran qui n'en avait pas.
+- **Taille des widgets d'origine** (50 à 150 %) : copies mises à l'échelle (images, listes, aiguilles, groupes,
+  positions) ; les éléments partagés avec d'autres widgets restent intacts.
+- Angles des aiguilles de donnée lus en signé (aperçu des compteurs corrigé).
+
 ### v0.5.0 — mode expert, premier volet
 - **Aperçu interactif** : clic pour sélectionner, glisser pour déplacer, flèches (1 px / Maj 10 px), Suppr pour
   masquer.
