@@ -422,9 +422,16 @@ class EditorPage(QWidget):
         arow.addWidget(add_dig)
         arow.addStretch(1)
         left.addLayout(arow)
-        self.linked = QCheckBox("« Toujours allumé » : mêmes déplacements et masquages")
+        lrow = QHBoxLayout()
+        self.all_styles = QCheckBox("Tous les styles")
+        self.all_styles.setToolTip("Les déplacements, masquages, tailles et widgets s'appliquent à tous les styles du cadran")
+        self.all_styles.toggled.connect(lambda v: self._layout_flag("all_styles", v))
+        lrow.addWidget(self.all_styles)
+        self.linked = QCheckBox("et le mode « toujours allumé »")
         self.linked.toggled.connect(self._linked)
-        left.addWidget(self.linked)
+        lrow.addWidget(self.linked)
+        lrow.addStretch(1)
+        left.addLayout(lrow)
         self.selected = None
         self._drag_base = None
         self._bg_base = None
@@ -902,6 +909,7 @@ class EditorPage(QWidget):
             it.setCheckState(Qt.CheckState.Unchecked if self.project.comp_hidden(t, c) else Qt.CheckState.Checked)
             self.el_list.addItem(it)
         self.linked.setChecked(self.project.settings["layout"]["linked"])
+        self.all_styles.setChecked(self.project.settings["layout"].get("all_styles", True))
         self._loading = False
         self._select(self.selected if self._comp(self.selected) else None)
 
@@ -1194,7 +1202,7 @@ class EditorPage(QWidget):
         comp = self._comp(self.selected)
         code = self.src_box.currentData()
         if comp is not None and code is not None:
-            self.project.set_comp_source(comp, int(code))
+            self.project.set_comp_source(comp, int(code), self._theme())
             if comp.get("widget"):
                 self._fill_elements()
             self.refresh(now=True)
@@ -1217,6 +1225,12 @@ class EditorPage(QWidget):
         self._sync_widgets()
         self._loading = False
         self._fill_elements()
+        self.refresh(now=True)
+
+    def _layout_flag(self, key, on):
+        if self._loading or self.project is None:
+            return
+        self.project.settings["layout"][key] = on
         self.refresh(now=True)
 
     def _linked(self, on):
