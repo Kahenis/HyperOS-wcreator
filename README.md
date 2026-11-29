@@ -25,6 +25,13 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.6.3
+- Aiguilles de widget **découpées en tronçons de 90° au plus**, plus un tronçon pour la valeur maximale, exactement
+  comme les compteurs des cadrans officiels (les aiguilles d'un seul tenant ne s'affichaient pas sur la montre).
+- Case **« Tous les styles »** (cochée par défaut) : déplacements, masquages, tailles, données et widgets sont
+  recopiés sur les éléments correspondants des autres styles (même nom, même endroit) ; case « et le mode
+  toujours allumé ».
+
 ### v0.6.2
 - Fenêtre **« Nom du cadran »** à l'enregistrement et à l'envoi (nom sur la montre et nom du fichier).
 - Pour une création existante : **mettre à jour** (même identifiant, remplace sur la montre) ou **enregistrer

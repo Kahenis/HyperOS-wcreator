@@ -40,7 +40,7 @@ DEFAULTS = {
     "digits": {"font": None, "color": None, "time": True, "others": True},
     "decor": {"color": None},
     # disposition : déplacements, éléments masqués, données changées
-    "layout": {"linked": True, "moves": {}, "hidden": [], "sources": {}, "scales": {}},
+    "layout": {"linked": True, "all_styles": True, "moves": {}, "hidden": [], "sources": {}, "scales": {}},
     # widgets ajoutés (aiguille seule, chiffres seuls)
     "widgets": [],
 }
@@ -349,11 +349,39 @@ class FaceProject:
         return theme + 1 if theme + 1 < len(th) and th[theme + 1].is_aod and not th[theme].is_aod else None
 
     def widget_scope(self, w):
-        out = [w["theme"]]
-        a = self.aod_of(w["theme"])
-        if a is not None and self.settings["layout"]["linked"]:
-            out.append(a)
+        return self._targets(w["theme"])
+
+    def _targets(self, theme):
+        """Thèmes concernés par une modification faite dans `theme` (tous les styles, toujours allumé)."""
+        th = self.model.bin.themes
+        lay = self.settings["layout"]
+        if th[theme].is_aod:
+            return [theme]
+        base = [t.index for t in th if not t.is_aod] if lay.get("all_styles", True) else [theme]
+        base = [theme] + [b for b in base if b != theme]
+        out = list(base)
+        if lay["linked"]:
+            out += [a for a in (self.aod_of(b) for b in base) if a is not None]
         return out
+
+    def _each(self, theme, comp):
+        """(thème, composant correspondant) pour chaque thème concerné : même nom, même endroit."""
+        sx, sy, sw, sh = comp["bbox"]
+        c0 = (sx + sw / 2, sy + sh / 2)
+        for t in self._targets(theme):
+            if t == theme:
+                yield t, comp
+                continue
+            best = None
+            for c in self._orig_components(t):
+                if c["name"] != comp["name"]:
+                    continue
+                x, y, w, h = c["bbox"]
+                dist = abs(x + w / 2 - c0[0]) + abs(y + h / 2 - c0[1])
+                if dist < 40 and (best is None or dist < best[0]):
+                    best = (dist, c)
+            if best:
+                yield t, best[1]
 
     def widget(self, wid):
         return next((w for w in self.settings["widgets"] if w["id"] == wid), None)
@@ -419,6 +447,10 @@ class FaceProject:
         return float(sc.get(f"t{theme}:{comp['id']}", sc.get(comp["id"], 1.0)))
 
     def set_scale(self, theme, comp, s):
+        for t, c in self._each(theme, comp):
+            self._scale_one(t, c, s)
+
+    def _scale_one(self, theme, comp, s):
         sc = self.settings["layout"]["scales"]
         for k in (comp["id"], f"t{theme}:{comp['id']}"):
             sc.pop(k, None)
@@ -493,7 +525,7 @@ class FaceProject:
         return out
 
     def _lkey(self, theme, key):
-        return key if self.settings["layout"]["linked"] else f"t{theme}:{key}"
+        return f"t{theme}:{key}"
 
     def move_of(self, theme, key):
         mv = self.settings["layout"]["moves"]
@@ -508,6 +540,10 @@ class FaceProject:
             cur = self.get_offset(theme, comp)
             self.set_offset(theme, comp, [dx, dy] if absolute else [cur[0] + dx, cur[1] + dy])
             return
+        for t, c in self._each(theme, comp):
+            self._move_one(t, c, dx, dy, absolute)
+
+    def _move_one(self, theme, comp, dx, dy, absolute):
         mv = self.settings["layout"]["moves"]
         for k in comp["keys"]:
             cur = [0, 0] if absolute else self.move_of(theme, k)
@@ -522,6 +558,10 @@ class FaceProject:
         if comp.get("widget"):
             self.widget(comp["widget"])["hidden"] = bool(hide)
             return
+        for t, c in self._each(theme, comp):
+            self._hide_one(t, c, hide)
+
+    def _hide_one(self, theme, comp, hide):
         hid = self.settings["layout"]["hidden"]
         for k in comp["keys"]:
             for lk in (self._lkey(theme, k), k, f"t{theme}:{k}"):
@@ -544,11 +584,12 @@ class FaceProject:
             self.delete_widget(old["id"])
         self.set_scale(theme, comp, 1.0)
         self.set_hidden(theme, comp, False)
-        for k in comp["keys"]:
-            for lk in (k, f"t{theme}:{k}"):
-                self.settings["layout"]["moves"].pop(lk, None)
-        for d in comp["data"]:
-            self.settings["layout"]["sources"].pop(str(d.ident), None)
+        for t, c in self._each(theme, comp):
+            for k in c["keys"]:
+                for lk in (k, f"t{t}:{k}"):
+                    self.settings["layout"]["moves"].pop(lk, None)
+            for d in c["data"]:
+                self.settings["layout"]["sources"].pop(str(d.ident), None)
 
     def comp_bbox(self, theme, comp):
         if comp.get("widget"):
@@ -579,9 +620,13 @@ class FaceProject:
         d = comp["data"][0]
         return int(self.settings["layout"]["sources"].get(str(d.ident), d.fields.get("_src0", d.fields["source"])))
 
-    def set_comp_source(self, comp, code):
+    def set_comp_source(self, comp, code, theme=None):
         if comp.get("widget"):
             self.widget(comp["widget"])["source"] = int(code)
+            return
+        if theme is not None:
+            for _t, c in self._each(theme, comp):
+                self.set_comp_source(c, code)
             return
         src = self.settings["layout"]["sources"]
         for d in comp["data"]:
