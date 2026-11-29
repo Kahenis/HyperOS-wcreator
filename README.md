@@ -25,6 +25,12 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.6.2
+- Fenêtre **« Nom du cadran »** à l'enregistrement et à l'envoi (nom sur la montre et nom du fichier).
+- Pour une création existante : **mettre à jour** (même identifiant, remplace sur la montre) ou **enregistrer
+  comme nouvelle création** (nouvel identifiant).
+- Nom déjà pris par une autre création : avertissement et proposition « (2) » ; jamais d'écrasement.
+
 ### v0.6.1
 - **Zoom du fond** (100 à 250 %) et décalages ↔ ↕ pour tous les fonds sauf la photo (qui a les siens) : on cache
   un contour disgracieux en ne gardant que la zone voulue. Dans l'aperçu : glisser sur une zone vide déplace le
