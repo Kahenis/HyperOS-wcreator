@@ -28,6 +28,9 @@ from xiaomi.model import ref_split
 PERCENT = (0x4108, 0x2110, 0x2310, 0x3128)
 HAND_SOURCES = [0x4108, 0x2110, 0x2310, 0x3128, 0x2208]
 DIGIT_SOURCES = [0x2108, 0x2208, 0x2308, 0x4108, 0x2110, 0x2310, 0x3128, 0x4208]
+# Comme dans les cadrans officiels, ces données ont 11 images de chiffres : la 11e (« - ») sert
+# quand la valeur n'est pas disponible (cœur pas encore mesuré, altitude inconnue…).
+WITH_DASH = {0x2208, 0x4208, 0x3128, 0x3120, 0x31D0}
 DIGITS = {0x2108: 5, 0x2208: 3, 0x2308: 4, 0x4108: 3, 0x2110: 3, 0x2310: 3, 0x3128: 3, 0x4208: 4}
 SWEEPS = {360: (0, 360), 270: (-135, 270), 180: (-90, 180)}
 
@@ -128,13 +131,9 @@ class Plan:
         a0, ar = SWEEPS.get(int(w.get("sweep") or 360), SWEEPS[360])
         vs, vr = value_range(w["source"])
         href = self.image(theme, hand)
-        # Comme dans les cadrans officiels : l'aiguille est découpée en tronçons de 90° au plus
-        # (une plage de valeurs et un secteur d'angle chacun), plus un dernier pour la valeur maximale.
-        n = max(1, math.ceil(ar / 90))
-        for i in range(n):
-            raw = cr.hand_data(w["source"], href, vs + vr * i / n, vr / n, px, py, a0 + ar * i / n, ar / n)
-            self.place(theme, before, self.data(theme, raw), cx - px, cy - py)
-        raw = cr.hand_data(w["source"], href, vs + vr, 1, px, py, a0 + ar, 0)
+        # Un seul enregistrement couvrant toute la plage, comme l'aiguille d'objectif de pas des
+        # cadrans officiels (« une seule région ») : la montre dessinait plusieurs tronçons à la fois.
+        raw = cr.hand_data(w["source"], href, vs, vr, px, py, a0, ar)
         self.place(theme, before, self.data(theme, raw), cx - px, cy - py)
         return (cx - r, cy - r, 2 * r, 2 * r)
 
@@ -167,8 +166,9 @@ class Plan:
         src = w["source"]
         n = DIGITS.get(src, 3)
         fw = max(4, round(h * 0.68))
-        frames = self.p._memo(("w-chiffres", font, h, w.get("color")),
-                              lambda: fnt.glyphs(font, (fw, h), color, "0123456789"))
+        chars = "0123456789-" if src in WITH_DASH else "0123456789"
+        frames = self.p._memo(("w-chiffres", font, h, w.get("color"), chars),
+                              lambda: fnt.glyphs(font, (fw, h), color, chars))
         lst = self.frames(theme, frames)
         unit_ref, unit_w = 0, 0
         if src in PERCENT:

@@ -40,7 +40,7 @@ DEFAULTS = {
     "digits": {"font": None, "color": None, "time": True, "others": True},
     "decor": {"color": None},
     # disposition : déplacements, éléments masqués, données changées
-    "layout": {"linked": True, "all_styles": True, "moves": {}, "hidden": [], "sources": {}, "scales": {}},
+    "layout": {"linked": True, "all_styles": False, "moves": {}, "hidden": [], "sources": {}, "scales": {}},
     # widgets ajoutés (aiguille seule, chiffres seuls)
     "widgets": [],
 }
@@ -119,6 +119,7 @@ class FaceProject:
                     self.settings.setdefault(k, {}).update(v)
                 else:
                     self.settings[k] = v
+        self.settings["layout"]["all_styles"] = False   # remplacé par « Copier sur les autres styles »
         self._cache = {}
         self._analyse()
 
@@ -364,24 +365,67 @@ class FaceProject:
             out += [a for a in (self.aod_of(b) for b in base) if a is not None]
         return out
 
-    def _each(self, theme, comp):
-        """(thème, composant correspondant) pour chaque thème concerné : même nom, même endroit."""
+    def _match(self, comp, theme):
+        """Composant de `theme` qui correspond à `comp` (même nom, même endroit), ou None."""
         sx, sy, sw, sh = comp["bbox"]
         c0 = (sx + sw / 2, sy + sh / 2)
-        for t in self._targets(theme):
-            if t == theme:
-                yield t, comp
+        best = None
+        for c in self._orig_components(theme):
+            if c["name"] != comp["name"]:
                 continue
-            best = None
-            for c in self._orig_components(t):
-                if c["name"] != comp["name"]:
-                    continue
-                x, y, w, h = c["bbox"]
-                dist = abs(x + w / 2 - c0[0]) + abs(y + h / 2 - c0[1])
-                if dist < 40 and (best is None or dist < best[0]):
-                    best = (dist, c)
-            if best:
-                yield t, best[1]
+            x, y, w, h = c["bbox"]
+            dist = abs(x + w / 2 - c0[0]) + abs(y + h / 2 - c0[1])
+            if dist < 40 and (best is None or dist < best[0]):
+                best = (dist, c)
+        return best[1] if best else None
+
+    def _each(self, theme, comp):
+        """(thème, composant correspondant) pour chaque thème concerné."""
+        for t in self._targets(theme):
+            c = comp if t == theme else self._match(comp, t)
+            if c is not None:
+                yield t, c
+
+    def other_styles(self, theme):
+        th = self.model.bin.themes
+        return [t.index for t in th if not t.is_aod and t.index != theme]
+
+    def copy_to_other_styles(self, theme):
+        """
+        Recopie sur les autres styles ce qui a été fait sur `theme` : masquages,
+        déplacements, tailles, données et widgets (et leur mode toujours allumé
+        si la case est cochée). Renvoie le nombre de styles mis à jour.
+        """
+        import uuid
+        linked = self.settings["layout"]["linked"]
+        targets = self.other_styles(theme)
+        for u in targets:
+            pairs = [(theme, u)]
+            a_src, a_dst = self.aod_of(theme), self.aod_of(u)
+            if linked and a_src is not None and a_dst is not None:
+                pairs.append((a_src, a_dst))
+            for a, b in pairs:
+                for comp in self._orig_components(a):
+                    m = self._match(comp, b)
+                    if m is None:
+                        continue
+                    self._hide_one(b, m, self.comp_hidden(a, comp))
+                    dx, dy = self.move_of(a, comp["keys"][0])
+                    self._move_one(b, m, dx, dy, True)
+                    self._scale_one(b, m, self.scale_of(a, comp))
+                    if comp["data"] and m["data"]:
+                        self.set_comp_source(m, self.comp_source(comp))
+            # widgets : ceux du style cible sont remplacés par une copie de ceux du style source
+            self.settings["widgets"] = [w for w in self.settings["widgets"] if w["theme"] != u]
+            for w in [w for w in self.settings["widgets"] if w["theme"] == theme]:
+                nw = copy.deepcopy(w)
+                nw.update(id=uuid.uuid4().hex[:8], theme=u, replaces=None)
+                if w.get("replaces"):
+                    src = next((c for c in self._orig_components(theme) if c["id"] == w["replaces"]), None)
+                    m = self._match(src, u) if src else None
+                    nw["replaces"] = m["id"] if m else None
+                self.settings["widgets"].append(nw)
+        return len(targets)
 
     def widget(self, wid):
         return next((w for w in self.settings["widgets"] if w["id"] == wid), None)

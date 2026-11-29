@@ -166,6 +166,17 @@ l'ordre d'affichage. Ajouter un élément = réécrire les tables (nouvelles
 paires), puis décaler blocs et pointeurs ; les nouveaux blocs vont en fin de
 fichier. Les angles des aiguilles de donnée (octets 28 et 30) sont signés.
 
+### Validé sur la montre (v0.7.0)
+
+* Les blocs doivent suivre l'ordre officiel : dispositions (thème par thème, dans l'ordre des tables), puis
+  traductions et miniatures, puis images, listes, données, groupes, chacun par identifiant croissant. Des
+  blocs ajoutés en fin de fichier sont ignorés par la montre, même si tous les pointeurs sont justes.
+* Une aiguille de donnée en un seul enregistrement (plage entière) s'affiche ; plusieurs enregistrements
+  de la même donnée sont tous dessinés (les tronçons officiels servent aux effets de lumière : régions
+  `pointer0`/`pointer1`, et le premier enregistrement plage entière est l'ombre `pointerShadow`).
+* Les nombres du cœur, de l'altitude, de l'humidité et de la température ont 11 images : la 11e (« - »)
+  s'affiche quand la valeur est indisponible ; sans elle, rien ne s'affiche.
+
 ## Reste à faire
 
 Champs inconnus de l'en-tête (0x04–0x1F, 0x6C–0x7F, table des couleurs),
