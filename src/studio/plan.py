@@ -131,13 +131,9 @@ class Plan:
         a0, ar = SWEEPS.get(int(w.get("sweep") or 360), SWEEPS[360])
         vs, vr = value_range(w["source"])
         href = self.image(theme, hand)
-        # Comme dans les cadrans officiels : l'aiguille est découpée en tronçons de 90° au plus
-        # (une plage de valeurs et un secteur d'angle chacun), plus un dernier pour la valeur maximale.
-        n = max(1, math.ceil(ar / 90))
-        for i in range(n):
-            raw = cr.hand_data(w["source"], href, vs + vr * i / n, vr / n, px, py, a0 + ar * i / n, ar / n)
-            self.place(theme, before, self.data(theme, raw), cx - px, cy - py)
-        raw = cr.hand_data(w["source"], href, vs + vr, 1, px, py, a0 + ar, 0)
+        # Un seul enregistrement couvrant toute la plage, comme l'aiguille d'objectif de pas des
+        # cadrans officiels (« une seule région ») : la montre dessinait plusieurs tronçons à la fois.
+        raw = cr.hand_data(w["source"], href, vs, vr, px, py, a0, ar)
         self.place(theme, before, self.data(theme, raw), cx - px, cy - py)
         return (cx - r, cy - r, 2 * r, 2 * r)
 
