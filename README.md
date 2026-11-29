@@ -25,6 +25,11 @@ le dépôt mais n'est plus compilée.
 
 ## Historique
 
+### v0.6.1
+- **Zoom du fond** (100 à 250 %) et décalages ↔ ↕ pour tous les fonds sauf la photo (qui a les siens) : on cache
+  un contour disgracieux en ne gardant que la zone voulue. Dans l'aperçu : glisser sur une zone vide déplace le
+  fond, la molette zoome ; bouton « Recentrer ».
+
 ### v0.6.0 — mode expert, second volet
 - **Ajout d'éléments au fichier** (`FaceBin.build_with`, `xiaomi/create.py`) : tables d'enregistrements
   réécrites, identifiants libres, dispositions renumérotées par thème, insertion sous les aiguilles de l'heure.
