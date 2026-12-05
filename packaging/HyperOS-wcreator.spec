@@ -10,7 +10,7 @@ a = Analysis(
     [os.path.join(SRC, "wcreator.py")],
     pathex=[SRC],
     datas=[(os.path.join(SRC, "studio", "assets"), os.path.join("studio", "assets"))],
-    hiddenimports=["numpy", "win32com", "win32com.client", "pythoncom", "pywintypes"],
+    hiddenimports=["numpy", "win32com", "win32com.client", "pythoncom", "pywintypes", "huawei", "huawei.export", "huawei.watchface", "huawei.preview"],
     excludes=["tkinter", "PyQt6.Qsci", "PyQt6.QtWebEngineCore", "PyQt6.QtMultimedia", "PyQt6.QtQml",
               "PyQt6.QtQuick", "PyQt6.Qt3DCore", "PyQt6.QtPdf"],
     noarchive=False,

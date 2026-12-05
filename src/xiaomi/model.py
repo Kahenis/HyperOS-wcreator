@@ -217,6 +217,10 @@ class FaceModel:
         if el.kind in ("nombre", "valeurs", "aiguille", "barre", "arc") and \
                 el.fields.get("source") in FAHRENHEIT_SOURCES:
             return
+        # export vers un autre format : les éléments convertibles sont relevés au lieu d'être dessinés
+        pick = getattr(self, "collect", None)
+        if pick is not None and k != "groupe" and pick(el, x, y):
+            return
         if k == "image":
             canvas.alpha_composite(self.image(ref), (x, y))
         elif k == "nombre":
