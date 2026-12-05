@@ -18,12 +18,27 @@ son propre compilateur (`src/xiaomi/`, format documenté dans `src/xiaomi/FORMAT
    36 polices libres pour les chiffres, couleur du décor ; aperçu en direct (à 10:08 ou à l'heure réelle).
 4. **Envoyer à la montre** : compilation, nouvel identifiant, miniature régénérée, nom dans les 33 langues ;
    le fichier est déposé dans Download, à installer avec Gadgetbridge.
+5. **Exporter pour Huawei GT2** (bouton de l'éditeur ou clic droit sur une création) : crée un cadran `.hwt`
+   pour la **Huawei Watch GT2 46 mm** (454 × 454, écran HWHD02), rangé par défaut dans
+   `Mes créations\Huawei GT2`. À copier sur le téléphone et installer avec Gadgetbridge. Format documenté dans
+   `src/huawei/FORMAT.md`.
 
 Le code de l'application est dans `src/studio/` (point d'entrée `src/wcreator.py`). Les polices sont sous licence
 SIL OFL (`src/studio/assets/fonts/licences/`). L'ancienne application issue de Mi Create (`src/main.py`) reste dans
 le dépôt mais n'est plus compilée.
 
 ## Historique
+
+### v0.8.0 — export Huawei Watch GT2 (46 mm)
+- Nouveau compilateur Huawei (`src/huawei/`) : fichier `.hwt` (zip, `description.xml`, aperçus,
+  `com.huawei.watchface`), images au format Huawei compressé, aiguilles, chiffres-images, textes.
+- Conversion d'une création : fond, décor et icônes réunis dans une image 454 × 454 ; aiguilles de l'heure et
+  des données (cœur, batterie, objectifs de pas et de calories) ; chiffres de l'heure, des minutes, des secondes
+  et du jour avec la police du cadran ; jour de la semaine, mois et niveau de batterie en images ; pas en
+  chiffres-images ; cœur, calories, batterie, altitude, températures en police de la montre.
+- Ce qui n'a pas d'équivalent connu (barres, arcs, météo, phase de lune…) est figé dans le fond ; la liste
+  s'affiche après l'export.
+- Pas encore essayé sur une vraie GT2.
 
 ### v0.7.1
 - **Renommer** une création (clic droit dans « Mes créations ») : nom sur la montre (33 langues), nom du

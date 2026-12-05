@@ -316,6 +316,7 @@ class HomePage(QWidget):
         m.addAction("Modifier", lambda: self.win.open_face(path))
         m.addAction("Renommer…", lambda: self.rename(path))
         m.addAction("Envoyer à la montre", lambda: self.win.send_file(path))
+        m.addAction("Exporter pour Huawei Watch GT2…", lambda: self.win.export_huawei_file(path))
         m.addAction("Afficher dans l'Explorateur",
                     lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path))))
         m.addSeparator()
@@ -481,6 +482,10 @@ class EditorPage(QWidget):
         self.reset_btn.clicked.connect(self.reset)
         bottom.addWidget(self.reset_btn)
         bottom.addStretch(1)
+        gt2 = QPushButton("Exporter pour Huawei GT2…")
+        gt2.setToolTip("Crée un fichier .hwt pour la Huawei Watch GT2 46 mm (à installer avec Gadgetbridge)")
+        gt2.clicked.connect(self.export_huawei)
+        bottom.addWidget(gt2)
         save = QPushButton("Enregistrer dans mes créations")
         save.clicked.connect(lambda: self.save(send=False))
         bottom.addWidget(save)
@@ -1369,6 +1374,15 @@ class EditorPage(QWidget):
         run_task(self, work, done, failed, on_progress)
 
 
+    def export_huawei(self):
+        if self.project is None:
+            return
+        t = self._theme()
+        if self.project.model.bin.themes[t].is_aod:
+            t = next((i for i, th in enumerate(self.project.model.bin.themes) if not th.is_aod), 0)
+        self.win.export_huawei(self.project, t)
+
+
 class NameDialog(QDialog):
     """Nom du cadran (montre et fichier) ; pour une création existante : mise à jour ou nouvelle création."""
 
@@ -1510,6 +1524,54 @@ class MainWindow(QMainWindow):
                  lambda _: QMessageBox.information(self, "Envoyer à la montre",
                                                    f"« {os.path.basename(path)} » est dans le dossier d'envoi. "
                                                    "Installez-le depuis Gadgetbridge."))
+
+
+    # ------------------------------------------------------------ Huawei
+
+    def export_huawei_file(self, path):
+        try:
+            project = pj.open_file(path, self.cfg["creations_dir"])
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Exporter pour Huawei", f"Ce fichier n'est pas un cadran lisible :\n{e}")
+            return
+        theme = next((i for i, th in enumerate(project.model.bin.themes) if not th.is_aod), 0)
+        self.export_huawei(project, theme)
+
+    def export_huawei(self, project, theme):
+        name = (project.settings.get("name") or project.original_name or "cadran").strip()
+        safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in name).strip() or "cadran"
+        folder = os.path.join(self.cfg["creations_dir"], "Huawei GT2")
+        os.makedirs(folder, exist_ok=True)
+        dest, _ = QFileDialog.getSaveFileName(self, "Exporter pour Huawei Watch GT2",
+                                              os.path.join(folder, f"{safe}_GT2.hwt"),
+                                              "Cadrans Huawei (*.hwt)")
+        if not dest:
+            return
+        if not dest.lower().endswith(".hwt"):
+            dest += ".hwt"
+
+        def work(progress, cancelled):
+            from huawei.export import export
+            data, report = export(project, theme)
+            with open(dest, "wb") as f:
+                f.write(data)
+            return report
+
+        def done(report):
+            msg = (f"Cadran Huawei créé :\n{dest}\n\n"
+                   "Pour l'installer : copiez ce fichier sur le téléphone, puis ouvrez-le avec Gadgetbridge "
+                   "(montre Huawei Watch GT2 46 mm associée).")
+            frozen = [r for r in report if "figé" in r]
+            notes = [r for r in report if "figé" not in r]
+            if frozen:
+                msg += "\n\nÉléments figés dans le fond (ils ne bougent pas sur la GT2) :\n• " + "\n• ".join(frozen)
+            if notes:
+                msg += "\n\nÀ savoir :\n• " + "\n• ".join(notes)
+            msg += "\n\nCe format n'a pas encore été essayé sur une vraie GT2."
+            QMessageBox.information(self, "Exporter pour Huawei", msg)
+
+        run_task(self, work, done,
+                 lambda m: QMessageBox.warning(self, "Exporter pour Huawei", f"L'export a échoué :\n{m}"))
 
 
 def _excepthook(kind, value, tb):

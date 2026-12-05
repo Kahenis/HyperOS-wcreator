@@ -1,3 +1,3 @@
 """HyperOS-wcreator - application de personnalisation des cadrans Xiaomi Watch S5."""
 
-VERSION = "v0.7.1"
+VERSION = "v0.8.0"
