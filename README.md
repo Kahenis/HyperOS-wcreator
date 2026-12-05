@@ -18,7 +18,10 @@ son propre compilateur (`src/xiaomi/`, format documenté dans `src/xiaomi/FORMAT
    36 polices libres pour les chiffres, couleur du décor ; aperçu en direct (à 10:08 ou à l'heure réelle).
 4. **Envoyer à la montre** : compilation, nouvel identifiant, miniature régénérée, nom dans les 33 langues ;
    le fichier est déposé dans Download, à installer avec Gadgetbridge.
-5. **Exporter pour Huawei GT2** (bouton de l'éditeur ou clic droit sur une création) : crée un cadran `.hwt`
+5. **Démarrer un cadran vierge** (page principale) : nom, 1 ou 2 styles, écran de veille (avec aiguilles
+   seules, sans aiguille, ou pas d'écran de veille) ; l'éditeur s'ouvre sur un fond noir avec les aiguilles
+   d'heure, de minute et de seconde, à compléter (fond, aiguilles, « + Aiguille », « + Chiffres »…).
+6. **Exporter pour Huawei GT2** (bouton de l'éditeur ou clic droit sur une création) : crée un cadran `.hwt`
    pour la **Huawei Watch GT2 46 mm** (454 × 454, écran HWHD02), rangé par défaut dans
    `Mes créations\Huawei GT2`. À copier sur le téléphone et installer avec Gadgetbridge. Format documenté dans
    `src/huawei/FORMAT.md`.
@@ -28,6 +31,15 @@ SIL OFL (`src/studio/assets/fonts/licences/`). L'ancienne application issue de M
 le dépôt mais n'est plus compilée.
 
 ## Historique
+
+### v0.9.0 — cadran vierge
+- Bouton **« Démarrer un cadran vierge »** sur la page principale, avec une fenêtre de choix : nom, nombre de
+  styles (1 ou 2), écran de veille (avec aiguilles seules, sans aiguille, pas d'écran de veille).
+- Le cadran part d'un modèle intégré (`studio/assets/modele_vierge.bin`, cadran officiel analogique simple),
+  restructuré par `xiaomi/restructure.py` : styles dupliqués ou retirés, dispositions copiées par style, blocs
+  communs partagés comme dans les cadrans officiels.
+- « Tout remettre d'origine » ramène un cadran vierge à son état vierge.
+- Un cadran sans écran de veille n'a pas encore d'équivalent officiel connu : à essayer sur la montre.
 
 ### v0.8.0 — export Huawei Watch GT2 (46 mm)
 - Nouveau compilateur Huawei (`src/huawei/`) : fichier `.hwt` (zip, `description.xml`, aperçus,

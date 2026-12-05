@@ -858,15 +858,26 @@ class FaceProject:
         self.settings["decor"]["color"] = hx(deco)
 
     def reset(self):
-        name = self.settings["name"]
+        name, blank = self.settings["name"], self.settings.get("vierge")
         self.settings = copy.deepcopy(DEFAULTS)
         self.settings["name"] = name
+        self._blank_state(blank)
 
     def reset_layout(self):
         linked = self.settings["layout"]["linked"]
         self.settings["layout"] = copy.deepcopy(DEFAULTS["layout"])
         self.settings["layout"]["linked"] = linked
         self.settings["widgets"] = []
+        self._blank_state(self.settings.get("vierge"), background=False)
+
+    def _blank_state(self, blank, background=True):
+        """Cadran vierge : « d'origine » veut dire l'état vierge (fond noir, modèle masqué)."""
+        if not blank:
+            return
+        self.settings["vierge"] = blank
+        self.settings["layout"]["hidden"] = list(blank["hidden"])
+        if background:
+            self.settings["background"]["mode"] = "noir"
 
     def is_modified(self):
         s = self.settings
@@ -1051,3 +1062,39 @@ def rename_creation(creations_dir, path, new_name):
         with open(os.path.join(project_dir(creations_dir, face_id), "projet.json"), "w", encoding="utf-8") as f:
             json.dump(proj, f, ensure_ascii=False, indent=1)
     return new_path
+
+
+# ---------------------------------------------------------------- cadran vierge
+
+BLANK_AOD = {"aiguilles": "avec aiguilles seules", "vide": "sans aiguille", "aucun": "pas d'écran de veille"}
+
+
+def new_blank(name, styles=1, aod="aiguilles"):
+    """
+    Cadran vierge : modèle intégré (cadran officiel analogique simple) réduit à
+    ses aiguilles d'heure, fond noir. `styles` : 1 ou 2 ; `aod` : « aiguilles »
+    (écran de veille avec les aiguilles), « vide » (écran de veille sans rien)
+    ou « aucun » (pas d'écran de veille).
+    """
+    from studio.paths import asset
+    from xiaomi.restructure import restructure
+    with open(asset("modele_vierge.bin"), "rb") as f:
+        base = f.read()
+    plan = []
+    for s in range(styles):
+        label = f"样式{s + 1}"
+        plan.append({"src": 0, "name": label, "aod": False})
+        if aod != "aucun":
+            plan.append({"src": 1, "name": label, "aod": True})
+    p = FaceProject(restructure(base, plan), origin_label="Cadran vierge")
+    for th in p.model.bin.themes:
+        if th.is_aod and aod == "vide":                  # écran de veille vide : tout masqué
+            p.settings["layout"]["hidden"] += [p._lkey(th.index, e["key"]) for e in p.entries(th.index)]
+            continue
+        for c in p.components(th.index):
+            if not c["is_time"]:
+                p._hide_one(th.index, c, True)
+    p.settings["vierge"] = {"styles": styles, "aod": aod, "hidden": list(p.settings["layout"]["hidden"])}
+    p.settings["background"]["mode"] = "noir"
+    p.settings["name"] = name
+    return p

@@ -219,6 +219,10 @@ class HomePage(QWidget):
         title.setObjectName("title")
         top.addWidget(title)
         top.addStretch(1)
+        blank_btn = QPushButton("Démarrer un cadran vierge")
+        blank_btn.setObjectName("primary")
+        blank_btn.clicked.connect(self.new_blank)
+        top.addWidget(blank_btn)
         self.refresh_btn = QPushButton("Lire le téléphone")
         self.refresh_btn.clicked.connect(self.scan_phone)
         open_btn = QPushButton("Ouvrir un fichier…")
@@ -306,6 +310,19 @@ class HomePage(QWidget):
                                               "Cadrans Xiaomi (*.face *.bin);;Tous les fichiers (*)")
         if path:
             self.win.open_face(path)
+
+    def new_blank(self):
+        d = BlankDialog(self)
+        if d.exec() != QDialog.DialogCode.Accepted:
+            return
+        name, styles, aod = d.result_value
+        try:
+            project = pj.new_blank(name, styles, aod)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, "Cadran vierge", f"Création impossible :\n{e}")
+            return
+        self.win.editor.load(project)
+        self.win.stack.setCurrentWidget(self.win.editor)
 
     def mine_menu(self, pos):
         it = self.mine_grid.itemAt(pos)
@@ -1381,6 +1398,64 @@ class EditorPage(QWidget):
         if self.project.model.bin.themes[t].is_aod:
             t = next((i for i, th in enumerate(self.project.model.bin.themes) if not th.is_aod), 0)
         self.win.export_huawei(self.project, t)
+
+
+class BlankDialog(QDialog):
+    """Choix avant de démarrer un cadran vierge : nom, styles, écran de veille."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Démarrer un cadran vierge")
+        self.setMinimumWidth(420)
+        lay = QVBoxLayout(self)
+        hint = QLabel("Fond noir et aiguilles d'heure, de minute et de seconde : à compléter dans l'éditeur "
+                      "(fond, aiguilles, « + Aiguille », « + Chiffres »…).")
+        hint.setWordWrap(True)
+        hint.setObjectName("hint")
+        lay.addWidget(hint)
+        form = QFormLayout()
+        self.name = QLineEdit("Mon cadran")
+        self.name.selectAll()
+        form.addRow("Nom du cadran", self.name)
+        self.styles = {}
+        row = QHBoxLayout()
+        for n, label in ((1, "1 style"), (2, "2 styles")):
+            r = QRadioButton(label)
+            r.setChecked(n == 1)
+            self.styles[n] = r
+            row.addWidget(r)
+        row.addStretch(1)
+        box = QWidget()
+        box.setLayout(row)
+        form.addRow("Styles", box)
+        self.aod = {}
+        col = QVBoxLayout()
+        for key, label in pj.BLANK_AOD.items():
+            r = QRadioButton(label[0].upper() + label[1:])
+            r.setChecked(key == "aiguilles")
+            self.aod[key] = r
+            col.addWidget(r)
+        abox = QWidget()
+        abox.setLayout(col)
+        form.addRow("Écran de veille", abox)
+        lay.addLayout(form)
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        bb.button(QDialogButtonBox.StandardButton.Ok).setText("Créer")
+        bb.button(QDialogButtonBox.StandardButton.Cancel).setText("Annuler")
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.result_value = None
+
+    def _ok(self):
+        name = self.name.text().strip()
+        if not name:
+            QMessageBox.information(self, "Cadran vierge", "Donnez un nom au cadran.")
+            return
+        styles = next(n for n, r in self.styles.items() if r.isChecked())
+        aod = next(k for k, r in self.aod.items() if r.isChecked())
+        self.result_value = (name, styles, aod)
+        self.accept()
 
 
 class NameDialog(QDialog):
